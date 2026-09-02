@@ -1,45 +1,88 @@
-# Copilot instructions for navipilot/CPlink
+# Navipilot repository instructions
 
-## Build, test, and lint commands
+## Build, test, and lint
 
-Use the Gradle wrapper from repo root:
+Run commands from the repository root. On Windows, use `gradlew.bat`; on
+macOS/Linux, use `./gradlew`.
 
-```bash
-# Build app
-./gradlew assembleDebug
-./gradlew assembleRelease
+```powershell
+# Build
+.\gradlew.bat assembleDebug
+.\gradlew.bat assembleRelease  # requires release-signing values in local.properties
 
-# Lint/static analysis
-./gradlew detekt
+# Static analysis
+.\gradlew.bat detekt
 
-# Tests
-./gradlew test
-./gradlew test --tests "com.example.navipilot.GeoUtilsTest"
-./gradlew test --tests "com.example.navipilot.GeoUtilsTest.distanceTo_samePoint_returnsZero"
-./gradlew connectedAndroidTest
+# Unit tests
+.\gradlew.bat test
+.\gradlew.bat :app:testDebugUnitTest --tests "com.example.navipilot.NetworkClientTest"
+.\gradlew.bat :app:testDebugUnitTest --tests "com.example.navipilot.AmapDataMappingTest.测试区间测速启点映射 CAMERA_TYPE_8 到 nSdiType_2"
+
+# Device tests
+.\gradlew.bat connectedAndroidTest
 ```
 
-ABI defaults to `arm64-v8a`. To include `armeabi-v7a` too:
+The default ABI is `arm64-v8a`. Build for both supported ABIs with:
 
-```bash
-./gradlew assembleDebug -Pnavipilot.abis="arm64-v8a,armeabi-v7a"
+```powershell
+.\gradlew.bat assembleDebug -Pnavipilot.abis="arm64-v8a,armeabi-v7a"
 ```
 
-## High-level architecture
+`local.properties` is machine-local and must not be committed. It supplies the
+Android SDK location and, when needed, API keys and release-signing values.
+The app module targets Java/Kotlin JVM 11; Gradle memory settings in
+`gradle.properties` are intentionally high for the Android build.
 
-- The app is an Android navigation companion that bridges map/navigation SDK signals into comma3/openpilot data channels.
-- `MainActivity` is a coordinator split across `MainActivity.kt`, `MainActivityCore.kt`, `MainActivityUI.kt`, `MainActivityUIComponents.kt`, and `MainActivityLifecycle.kt`. Keep logic in these layers instead of re-centralizing into one file.
-- `carrotManFields: MutableState<CarrotManFields>` is the central SSOT for nav/vehicle data. Navigation bridges (`AmapNavDataBridge`, `GoogleNavDataBridge`, `TencentNavDataBridge`) map SDK events into this model.
-- Data flow:
-  1. Navigation source events (broadcasts/SDK callbacks) update `carrotManFields`.
-  2. `NetworkManager`/`CarrotManNetworkClient` push data to comma3 (UDP 7706 + TCP 7709).
-  3. Device state comes back via `XiaogeDataReceiver` (TCP 7711), then feeds app state and overtake logic.
+## Architecture
 
-## Key conventions in this repository
+- `MainActivity` is deliberately split: it coordinates `MainActivityCore`
+  (shared state and business operations), `MainActivityUI` and
+  `MainActivityUIComponents` (Compose rendering), and
+  `MainActivityLifecycle` (initialization, permissions, and cleanup). Keep
+  changes in the appropriate collaborator rather than concentrating behavior
+  in the activity.
+- `MainActivityCore.carrotManFields` is the shared navigation and vehicle state.
+  `CarrotManFields` distinguishes the data serialized to the comma3 UDP 7706
+  protocol from app-only fields. `CarrotManNetworkClient.build7706Payload` is
+  the authoritative serialization contract; preserve its field names, units,
+  and `carrotIndex` sequencing when changing either model or network code.
+- The outbound path is AMAP Auto broadcasts -> `AmapBroadcastManager` ->
+  `AmapBroadcastHandlers` -> `carrotManFields` -> `NetworkManager` ->
+  `CarrotManNetworkClient`. The network client discovers devices on UDP 7705,
+  transmits navigation payloads on UDP 7706, and sends route vertices over TCP
+  7709.
+- The inbound device path uses `data/CarrotWsClient`: it consumes the comma3
+  server's `/ws/raw_multiplex` WebSocket on port 7000, decodes selected cereal
+  services into `VehicleData`, and feeds `AutoOvertakeManager` and Compose
+  state. HTTP parameter operations also use port 7000.
+- `LocationSensorManager` supplies phone GPS as a fallback. Coordinates held
+  for comma3 are WGS-84; use `navigation/CoordinateConverter` at map-provider
+  boundaries for GCJ-02 conversions.
 
-- **Main-thread state mutation:** Bridges use `postFieldsMutate(...)` patterns to ensure `carrotManFields` writes occur on the main looper.
-- **Navigation-mode exclusivity:** Respect `activeNavMode` (`AMAP`/`GOOGLE`/`TENCENT`/`AMAP_MOBILE`/`OSM`) and avoid cross-mode data contamination (e.g., AMAP broadcast ingestion is skipped while other embedded nav modes are active).
-- **Broadcast backpressure:** High-frequency AMAP broadcasts are queued through bounded `Channel.BUFFERED` + `trySend` with single-coroutine consumption; do not switch this path to unbounded buffering.
-- **CarrotManFields sizing constraint:** Keep large/tencent-specific tails in `CarrotManTencentSlice` and update via `withTencentSlice(...)`; keep transient runtime-only flags as `@Transient var` to avoid ART `VerifyError` from oversized data-class constructors/copy masks.
-- **Error handling primitive:** Prefer the shared `core/Result.kt` sealed result + `runSafely(ErrorCode, ...)` for fallible flows instead of ad-hoc result wrappers.
-- **Build-specific safeguards:** Keep `patchRClass` task wiring and related Tencent `R` handling intact; release uses `isShrinkResources = false` due to SDK compatibility.
+## Repository conventions
+
+- Treat `activeNavMode` as an exclusive source selector. Do not allow an
+  inactive map source to overwrite the shared navigation fields.
+- AMAP broadcasts can arrive at high frequency. Keep the bounded
+  `Channel.BUFFERED` plus `trySend` and its single consumer in
+  `AmapBroadcastManager`; do not replace it with an unbounded queue or launch
+  one coroutine per broadcast.
+- Update `carrotManFields` by assigning a `copy(...)` of its current value.
+  Use `MainActivityCore.updateFieldsSafely` when a multi-step asynchronous
+  update requires mutual exclusion; Compose-facing state and Android UI work
+  belong on the main dispatcher.
+- `CarrotManFields` is already large. Keep runtime-only data outside its
+  constructor (as its existing `@Transient var` fields do) to avoid generating
+  oversized data-class `copy` methods.
+- Long-lived work is owned by a `CoroutineScope` with a `SupervisorJob`; pair
+  it with explicit cancellation/cleanup in the owner lifecycle. Preserve the
+  separate background cleanup used by `MainActivityLifecycle`.
+- Use the shared `core.Result` and `runSafely(ErrorCode, ...)` for new
+  fallible operations that expose a result to callers, rather than adding
+  another result wrapper.
+- Add or update focused JUnit tests under
+  `app/src/test/java/com/example/navipilot`. Existing behavior tests use
+  `@Test`, Google Truth where applicable, and `// Given` / `// When` /
+  `// Then` sections.
+- The Compose theme is intentionally fixed to the automotive dark scheme in
+  `ui/theme/Theme.kt`; do not enable dynamic colors for new UI.

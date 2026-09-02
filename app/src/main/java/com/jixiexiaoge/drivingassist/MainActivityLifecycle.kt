@@ -243,7 +243,6 @@ class MainActivityLifecycle(
                     } catch (e: Exception) {
                         Log.w(TAG, "⚠️ 停止 WebSocket 客户端失败: ${e.message}")
                     }
-                    
                     // 停止 Carrot Navi v2 客户端
                     try {
                         core.naviStreamManager?.stop()
@@ -261,7 +260,14 @@ class MainActivityLifecycle(
                     } catch (e: Exception) {
                         Log.w(TAG, "⚠️ 停止 Xiaoge TCP 客户端失败: ${e.message}")
                     }
-                    
+
+                    try {
+                        core.laneDetectionManager?.close()
+                        core.laneDetectionManager = null
+                        Log.i(TAG, "✅ 车道线检测已停止")
+                    } catch (e: Exception) {
+                        Log.w(TAG, "⚠️ 停止车道线检测失败: ${e.message}")
+                    }
                     // 清理HTTP参数客户端
                     core.carrotParamClient = null
                     Log.i(TAG, "✅ HTTP参数客户端已清理")
@@ -807,6 +813,8 @@ class MainActivityLifecycle(
             // 创建 WebSocket 客户端
             val wsClient = com.jixiexiaoge.drivingassist.data.CarrotWsClient()
             core.carrotWsClient = wsClient
+            val laneDetectionManager = LaneDetectionManager(activity)
+            core.laneDetectionManager = laneDetectionManager
 
             // 监听连接状态
             CoroutineScope(Dispatchers.Default).launch {
@@ -903,6 +911,7 @@ class MainActivityLifecycle(
             core.networkManager.setOnDeviceIPUpdated { deviceIP ->
                 if (deviceIP.isNotEmpty()) {
                     wsClient.connect(deviceIP)
+                    laneDetectionManager.start(deviceIP)
                     // HTTP 参数客户端
                     core.carrotParamClient = com.jixiexiaoge.drivingassist.CarrotParamClient(deviceIP)
                     Log.i(TAG, "✅ WebSocket 客户端已连接: $deviceIP:7000")

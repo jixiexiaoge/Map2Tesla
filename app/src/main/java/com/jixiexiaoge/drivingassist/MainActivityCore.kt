@@ -234,6 +234,7 @@ class MainActivityCore(
     
     // ===== WebSocket 数据源 =====
     var carrotWsClient: com.jixiexiaoge.drivingassist.data.CarrotWsClient? = null
+    var laneDetectionManager: LaneDetectionManager? = null
 
     // ===== Carrot Navi v2 WebSocket 客户端（新增） =====
     var naviV2Client: com.jixiexiaoge.drivingassist.navigation.NaviWebSocketV2Client? = null

@@ -33,8 +33,8 @@ android {
         applicationId = "com.jixiexiaoge.drivingassist"
         minSdk = 29
         targetSdk = 35
-        versionCode = 260724
-        versionName = "v260724"
+        versionCode = 26082901
+        versionName = "v26082901"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -76,6 +76,7 @@ android {
             signingConfig = signingConfigs.getByName("release")
         }
         debug {
+            applicationIdSuffix = ".debug"
             isMinifyEnabled = false
             isShrinkResources = false
             isDebuggable = true
@@ -213,6 +214,9 @@ dependencies {
     
     // 🆕 安全存储（EncryptedSharedPreferences）
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
+
+    // Lane-line segmentation inference on road-camera snapshots from comma3
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
 
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 
