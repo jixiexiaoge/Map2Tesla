@@ -13,12 +13,12 @@ import androidx.compose.ui.unit.dp
  */
 private val AppColorScheme = darkColorScheme(
     primary                = AccentCyan,
-    onPrimary              = Color.White,
+    onPrimary              = Surface900,
     primaryContainer       = AccentCyan.copy(alpha = 0.15f),
     onPrimaryContainer     = AccentCyan,
 
     secondary              = Secondary,
-    onSecondary            = Color.White,
+    onSecondary            = Surface900,
     secondaryContainer     = Secondary.copy(alpha = 0.15f),
     onSecondaryContainer   = Secondary,
 

@@ -3,72 +3,32 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <queries>
-        <!-- Allow querying/launching Amap Auto on Android 11+ -->
+        <!-- Allow checking available map apps on Android 11+. -->
         <package android:name="com.autonavi.amapauto" />
+        <package android:name="com.autonavi.minimap" />
+        <package android:name="com.baidu.naviauto" />
+        <package android:name="com.tencent.wecarnavi" />
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
     </queries>
 
-    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-
-    <!-- 无障碍服务 - 读取魔行星红绿灯悬浮窗 -->
-    <uses-permission android:name="android.permission.BIND_ACCESSIBILITY_SERVICE" />
-
-    <!-- 保持屏幕常亮和防止休眠权限 -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
-    <uses-permission android:name="android.permission.DISABLE_KEYGUARD" />
-
-    <!-- 前台服务权限 -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
-    <!-- Android 14+ MediaProjection 前台服务类型 -->
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
-    <!-- Android 13+ notification runtime permission for foreground service notifications -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-
-    <!-- 忽略电池优化权限 -->
-    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
-
-    <!-- 位置权限 -->
-    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
-    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
-    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
-    <!-- MockLocation权限已移至 src/debug/AndroidManifest.xml（Release lint要求） -->
-
-    <!-- 网络权限 -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
-    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
-
-    <!-- 图片选择和相机权限 -->
-    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
-    <uses-permission android:name="android.permission.CAMERA" />
-    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
-    
-    <!-- 蓝牙权限（LED点阵屏连接） -->
-    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
-    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
-    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <uses-permission
+        android:name="android.permission.WRITE_SECURE_SETTINGS"
+        tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
-    <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE" />
-    <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
-
-    <!-- 附近 WiFi 设备权限 -->
-    <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES" />
-
-    <!-- 安装包权限 -->
-    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
-
-    <!-- 传感器和硬件功能 -->
-    <uses-feature android:name="android.hardware.sensor.accelerometer" android:required="true" />
-    <uses-feature android:name="android.hardware.sensor.compass" android:required="true" />
-    <uses-feature android:name="android.hardware.location.gps" android:required="false" />
 
     <application
-        android:name="com.jixiexiaoge.drivingassist.CarrotApplication"
         android:allowBackup="true"
         android:largeHeap="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
@@ -82,10 +42,6 @@
         android:usesCleartextTraffic="true"
         tools:targetApi="31">
 
-        <!-- 禁用OAID获取，避免非OPPO设备上 com.heytap.openid 包找不到的异常 -->
-        <meta-data
-            android:name="com.heytap.openid.disable"
-            android:value="true" />
         <activity
             android:name="com.jixiexiaoge.drivingassist.MainActivity"
             android:exported="true"
@@ -101,44 +57,41 @@
             </intent-filter>
         </activity>
 
-        <!-- LicenseVerificationActivity 已移除 -->
-
-        <!-- 前台服务 - 用于保持应用在后台稳定运行 -->
         <service
-            android:name="com.jixiexiaoge.drivingassist.CarrotAmapForegroundService"
-            android:enabled="true"
+            android:name="com.navipilot.amap2tesla.projection.ProjectionService"
             android:exported="false"
-            android:foregroundServiceType="location"
-            android:stopWithTask="false">
+            android:stopWithTask="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Maintains the local projection server and virtual display used by the Tesla browser projection connection" />
         </service>
 
-        <receiver
-            android:name="com.jixiexiaoge.drivingassist.AmapAutoStaticReceiver"
-            android:exported="true"
-            android:enabled="true"
-            android:permission="android.permission.INTERNET">
-            <intent-filter android:priority="1000">
-                <action android:name="AUTONAVI_STANDARD_BROADCAST_SEND" />
-                <action android:name="AMAP_BROADCAST_SEND" />
-                <action android:name="AUTONAVI_BROADCAST_SEND" />
-                <action android:name="AMAP_NAVI_ACTION_UPDATE" />
-                <action android:name="AMAP_NAVI_ACTION_TURN" />
-                <action android:name="AMAP_NAVI_ACTION_ROUTE" />
-                <action android:name="AMAP_NAVI_ACTION_LOCATION" />
-            </intent-filter>
-        </receiver>
-
-        <!-- FileProvider - 用于分享图片等文件 -->
-        <provider
-            android:name="androidx.core.content.FileProvider"
-            android:authorities="${applicationId}.fileprovider"
+        <service
+            android:name="com.navipilot.amap2tesla.network.TeslaVirtualIpService"
             android:exported="false"
-            android:grantUriPermissions="true">
-            <meta-data
-                android:name="android.support.FILE_PROVIDER_PATHS"
-                android:resource="@xml/file_paths" />
-        </provider>
-        
+            android:foregroundServiceType="specialUse"
+            android:permission="android.permission.BIND_VPN_SERVICE">
+            <intent-filter>
+                <action android:name="android.net.VpnService" />
+            </intent-filter>
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Maintains the local fixed address used by the Navipilot Amap projection connection" />
+        </service>
+
+        <!-- 自有常驻特权守护进程 Binder 回传网关（运行时校验调用方 UID 仅为 0/2000/自身） -->
+        <provider
+            android:name="com.navipilot.amap2tesla.privileged.PrivilegedBridgeProvider"
+            android:authorities="${applicationId}.privileged"
+            android:exported="true"
+            tools:ignore="ExportedContentProvider" />
+
+        <!-- 通知栏无线调试 6 位配对码快捷输入接收器 -->
+        <receiver
+            android:name="com.navipilot.amap2tesla.privileged.AdbPairingReceiver"
+            android:exported="false" />
+
     </application>
 
 </manifest>

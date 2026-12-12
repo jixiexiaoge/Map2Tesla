@@ -1,868 +1,179 @@
-# Navipilot (CP搭子) - 智能导航辅助应用
+# 特投屏5.0.2 · 本软件永久免费
 
-<div align="center">
+**手机里熟悉的地图，iPhone 上的 CarPlay，电脑上的演示画面——打开车机浏览器，就有机会把它们带到大屏上。**
 
-[![Version](https://img.shields.io/badge/version-v260530-blue.svg)](https://github.com/navipilot/CPlink/releases)
-[![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
-[![Platform](https://img.shields.io/badge/platform-Android%208.0%2B-orange.svg)](https://android.com)
-[![Kotlin](https://img.shields.io/badge/kotlin-2.1-purple.svg)](https://kotlinlang.org)
+特投屏是一款安装在 **Android 手机上**的本地投屏工具。安卓手机负责运行应用、接收画面并提供网页服务，特斯拉或同一局域网内的设备只需打开浏览器，不必在车机上安装客户端。
 
-</div>
+不是只能“看见手机屏幕”：安卓应用投屏使用独立虚拟屏，支持浏览器触控；CarPlay 提供无线与独立 USB 两种入口；AirPlay 则让 iPhone、iPad 和 Mac 的画面也能来到同一块大屏。
 
-## 🌟 项目简介
+**当前版本：5.0.2（versionCode 26102501）· Android 10 及以上 · 默认安装包为 arm64-v8a**
 
-Navipilot (CP搭子) 是一款专为 **comma3/openpilot** 设备打造的 Android 智能导航辅助应用，实现手机导航与自动驾驶系统的深度融合。
+**[下载与查看已发布安装包](https://github.com/jixiexiaoge/map2Tesla/releases)** · **[反馈问题](https://github.com/jixiexiaoge/map2Tesla/issues)**
 
-### 核心价值
+> **本软件永久免费：地图投屏、无线 CarPlay、USB CarPlay 和 AirPlay 全部免费、不限时，无需会员、解锁密码或赞助。**
+> 原会员页已改为自愿赞助页，提供 5／15／25／55 元选择，与 CP搭子使用相同微信收款码及支付宝服务地址。如果觉得不错，欢迎支持持续开发；赞助不购买任何权益，不影响任何功能。微信扫码需手动输入所选金额，不会自动回传到账结果；支付宝在线支付须先部署新版后端。
+> CarPlay 功能免费不代表免认证：使用前仍需配置有效且有权使用的 MFi 身份、认证设备或服务，安装包不提供证书与私钥。
 
-- **📡 多源导航集成**：支持高德车机版（免费）、高德手机 SDK、Google Navigation SDK、腾讯导航 SDK，满足不同场景需求
-- **🖥️ 高德投射模式**：MediaProjection 实时投射高德车机版导航画面，不额外占用屏幕
-- **📹 摄像头实时预览**：WebSocket 直连 comma3 摄像头，H264 硬解码20fps 实时显示
--**🤖 智能超车系统**：基于设备感知的自动超车决策，支持三帧防抖、TBT 方向偏好
-- **📊 驾驶评分系统**：五维评分引擎（平稳性、预判力、接管依赖、节能、NOO稳定度），生成驾驶报告
-- **🎛️ 设备远程管理**：SSH 连接管理、模型下载上传、参数配置、条件实验模式
+## 你可以用它做什么？
 
-### 项目信息
+| 你想要的体验 | 选择哪个页面 | 能做什么 |
+|---|---|---|
+| 在车机大屏用熟悉的安卓地图 | **投屏** | 选择已安装的高德、百度、腾讯等兼容应用，通过浏览器查看、点击和拖动。 |
+| 不插 iPhone 数据线，使用 CarPlay | **CarPlay** | 配置认证、蓝牙与无线网络，将无线 CarPlay 宿主画面送到浏览器，并支持触控。 |
+| 用 USB 数据线连接 iPhone，体验浏览器 CarPlay | **USB** | 安卓手机作为独立有线接收器，提供 `8088` 网页入口、视频、双指触控和可选浏览器声音。 |
+| 分享 iPhone、iPad 或 Mac 的屏幕 | **AirPlay** | 接收屏幕镜像，等比显示到浏览器，支持浏览器声音；不支持反控发送设备。 |
+| 第一次使用，不知道缺哪一步 | **准备** | 检查系统、通知、网络、地图与 Stellar/Shizuku 授权，并提供配置引导。 |
 
-- **版本**：v260530 (versionCode: 260530)
-- **包名**：`com.example.navipilot`
-- **最低要求**：Android 8.0 (API 26)
-- **目标平台**：Android 14 (API 35)
-- **架构支持**：arm64-v8a（默认），可选 armeabi-v7a
+### 大屏体验，不止是把画面放大
 
----
+- **车机只需浏览器。** 特斯拉使用固定地址，也可以让电脑、平板等同一局域网设备访问手机显示的地址。
+- **安卓投屏拥有独立画面。** 目标应用运行在虚拟显示屏，不必一直占着手机主屏幕；兼容应用支持浏览器触控回传。
+- **无线与有线，入口分明。** CarPlay 页面用于无线连接，USB 页面负责有线接收，不必为无线模式检查 iPhone 数据线。
+- **USB 优先高清直传。** 浏览器支持时直接播放 iPhone 的 H.264/H.265 视频，避免 JPEG 二次压缩；不兼容时自动回退 MJPEG，也可手动选择兼容模式。
+- **为不同大屏选择合适比例。** USB 提供 Tesla 5:4、16:9 与 1:1 三种配置，停止接收后即可切换，浏览器保持等比显示。
+- **连接过程看得见。** USB 页面显示认证、连接、视频与浏览器状态，支持复制脱敏日志，排查时不用只面对一块黑屏。
 
-## 📋 目录
+高清、音频和触控效果取决于手机、发送设备、网络及浏览器能力，不能保证所有车型或设备完全一致。
 
-- [快速开始](#-快速开始)
-- [核心功能](#-核心功能)
-- [技术架构](#-技术架构)
-- [导航模式](#-导航模式)
-- [通信协议](#-通信协议)
-- [构建说明](#-构建说明)
-- [项目结构](#-项目结构)
-- [依赖技术](#-依赖技术)
-- [贡献指南](#-贡献指南)
-- [开源协议](#-开源协议)
+## 第一次使用，先准备这些
 
----
+你需要一部 Android 10 及以上手机，以及能访问手机网络地址的车机或其他设备浏览器。**iPhone 不能单独运行这款 Android App**；使用 CarPlay 或 AirPlay 时，它是连接到安卓接收端的发送设备。
 
-## 🚀 快速开始
+| 模式 | 额外准备 | 是否需要 Stellar / Shizuku |
+|---|---|---|
+| 安卓应用投屏 | 手机已安装并初始化目标应用 | 需要 |
+| 无线 CarPlay 浏览器 | 有效认证、iPhone 蓝牙配对、无线网络／热点配置 | 需要，当前浏览器路径使用虚拟屏 |
+| 独立 USB CarPlay | 有权使用的本地认证文件、USB OTG 数据线、USB 与 VPN 授权 | 不需要 |
+| AirPlay 镜像 | 支持 AirPlay 的 iPhone、iPad 或 Mac，以及可互通网络 | 不需要 |
 
-### 前置条件
+**两种网络方式：**
 
-1. **Android 设备**：Android 8.0+ 手机或平板
-2. **comma3 设备**：运行 openpilot 的 comma3 设备（在同一局域网）
-3. **导航 App**（可选）：
-   - 高德地图车机版（免费，推荐）
-   - 或内置高德手机 SDK / Google Navigation SDK
+| 方式 | 怎样连接 | 浏览器地址 |
+|---|---|---|
+| Tesla 固定地址 | 让车机连接安卓手机热点，按 App 提示准备网络并授权 VPN | 普通投屏通常为 `http://6.6.6.6:8080`；USB 为 `http://6.6.6.6:8088` |
+| 局域网 | 手机、发送设备和浏览器设备连接可互通的同一网络 | 使用 App 显示的手机 IP 与端口 |
 
-### 安装步骤
+**固定地址就绪不代表热点已经打开。** 请确认热点实际开启、车机已连接。普通投屏端口被占用时会使用备用端口，始终以 App 显示的完整地址为准；USB 固定使用 `8088`。
 
-1. **下载 APK**：从 [Releases](https://github.com/navipilot/CPlink/releases) 下载最新版本
-2. **安装应用**：允许"未知来源"安装
-3. **首次启动**：
-   - 授予位置、蓝牙、通知等权限
-   - 浏览新手引导（5 页）了解核心功能
-4. **连接设备**：
-   - 应用自动发现局域网内的 comma3 设备（mDNS）
-   - 或手动输入设备 IP 地址
-5. **开始导航**：
-   - 使用高德车机版或内置导航开始导航
-   - 应用自动将导航数据发送至 comma3
+## 使用方法
 
----
+### 1. 安卓地图 / 应用投屏：把熟悉的操作带到大屏
 
-## ✨ 核心功能
+1. 在安卓手机安装要投屏的应用，至少打开一次，完成初始化与必要授权。
+2. 安装 [Stellar](https://github.com/roro2239/Stellar/releases) 或 [Shizuku](https://shizuku.rikka.app/download/)，按工具提示配对、启动服务。在特投屏 **准备** 页完成特权授权；页面提供 Stellar 首次配置引导。
+3. 打开 **投屏**，点击六个自定义位置添加应用，再选择目标以及 Tesla 或局域网模式。六个位置均可更换或清除，原先的固定地图应用也可自行添加；升级保留已有自定义配置。浏览器 Dock 折叠后，展开按钮位于左下角。
+4. 点击 **免费开始投屏**，在车机浏览器打开 App 显示的地址。
+5. 画面出现后，通过浏览器点击、拖动与返回操作目标应用。
 
-### 1. 多源导航系统
+Android 11 及以上通常可使用无线调试配对；Android 10 的 Shizuku 通常需要电脑 ADB 启动。手机重启或特权服务被系统停止后，需要重新启动该服务。
 
-支持 **4 种导航模式**，满足不同场景需求：
+不同应用对虚拟屏的支持程度不同；应用已安装，不等于一定可以正常投屏。
 
-#### 🗺️ 高德车机版（AMAP）— 默认推荐
+### 2. 无线 CarPlay：不用 iPhone 数据线，也能连接大屏
 
-**工作原理**：监听高德地图车机版 App 的系统广播，零成本获取导航数据。
+1. 在手机打开 **CarPlay** 设置，完成定位、蓝牙、附近设备、麦克风等所需授权。
+2. 配置有效认证。选择本地认证时，在宿主设置中点击 **Import key and certificate**，依次导入有权使用的 `identity.pk8` 与匹配的 `certificate.p7b`。
+3. 在安卓蓝牙设置中与 iPhone 配对；必要时在宿主 **Paired iPhone (Bluetooth)** 中明确选择该设备。
+4. Tesla 模式在宿主设置中选择 **MANUAL** 热点，填写与安卓手机热点一致的 SSID、密码和安全类型，并让车机连接该热点。局域网模式可按宿主设置选择相应无线网络方式。
+5. 完成准备页的 Stellar/Shizuku 授权，回到 **CarPlay** 免费启动，在车机浏览器打开 App 显示的地址。
 
-**特性**：
-- ✅ **完全免费**：无需 API Key 或 SDK 集成
-- ✅ **零配置**：安装高德车机版即可使用
-- ✅ **数据准确**：官方 App 导航，路况实时
-- ✅ **省电节能**：被动接收广播，不消耗额外资源
+**无线 CarPlay 不要求插入 iPhone USB 数据线。** 蓝牙配对完成、本地文件校验通过，都不等于 CarPlay 会话已经连接；请以实际会话与画面状态为准。
 
-**限制**：
-- ❌ 需要安装高德地图车机版 App
-- ❌ 单向通信，无法控制导航行为
-- ❌ 坐标需 GCJ-02 → WGS-84 转换
+### 3. USB CarPlay：一根数据线，独立的浏览器接收入口
 
-#### 📱 高德手机 SDK（AMAP_MOBILE）
+1. 先在手机 CarPlay 设置中导入有权使用的本地 MFi 私钥与匹配证书。
+2. 打开 **USB**，选择画面比例：**Tesla 5:4（1120×896）**、**16:9（1280×720）** 或 **1:1（1024×1024）**。
+3. 使用支持数据传输的 USB OTG 连接方式接入 iPhone，点击 **连接 USB iPhone 并启动浏览器**，按提示允许 USB 访问与 VPN 授权。
+4. 浏览器打开 `http://手机IP:8088`；Tesla 模式打开 `http://6.6.6.6:8088`。**直接输入 IP 和端口，无需 token。** Tesla 模式仍需确认手机热点已开启、车机已连接。
+5. 默认声音由手机播放。想让浏览器播放，点击网页 **开启声音**；点击 **手机播放** 或关闭网页可恢复手机输出。
+6. 若浏览器不支持高清解码，使用自动回退或手动 **兼容模式**。遇到问题，查看 App 的连接日志或网页 **日志**。
 
-**工作原理**：集成高德导航 SDK（AMapNaviView），提供完整导航体验。
+USB 接收不需要 Stellar/Shizuku，也不会创建安卓虚拟显示屏。它与普通无线 CarPlay 浏览器路径是不同模式。
 
-**特性**：
-- ✅ **功能完整**：路口大图、车道引导、电子眼播报、实景路口大图
-- ✅ **算路策略**：避拥堵、避高速、避收费、高速优先
-- ✅ **多路线选择**：同时显示 3 条推荐路线
-- ✅ **模拟导航**：Debug 模式支持 5x 速度模拟
+H.264/H.265 直传通过浏览器 MSE 播放；安全上下文且支持时优先使用 WebCodecs。浏览器不支持对应编码时保留 MJPEG。真实 iPhone、USB 供电／枚举及 Tesla 浏览器兼容性需要对应设备验证。
 
-**限制**：
-- ❌ SDK 体积较大（~50MB）
-- ❌ 需要高德开发者 Key（免费）
+### 4. AirPlay：让 iPhone、iPad、Mac 的画面也能上大屏
 
-#### 🌐 Google Navigation SDK
+1. Tesla 模式让发送设备和车机连接安卓手机热点；局域网模式让三者连接同一可互通网络。
+2. 打开 **AirPlay**，按提示开启接收与浏览器入口，首次使用固定地址时允许 VPN 授权。
+3. 先在车机浏览器打开 App 显示的地址，网页会等待发送设备连接。
+4. 在 iPhone、iPad 或 Mac 控制中心打开 **屏幕镜像**，选择 **特投屏 AirPlay**。
+5. 连接后画面自动显示；浏览器提示声音可用时，点击 **开启声音**。
 
-**工作原理**：集成 Google Maps Navigation SDK，使用官方 NavigationView。
+竖屏内容保持原比例，可能保留黑边；横屏内容能更充分地利用大屏。AirPlay 不支持浏览器反控 iPhone，也不保证能显示受 DRM 保护的流媒体内容。
 
-**特性**：
-- ✅ **国际化**：海外地图数据准确
-- ✅ **WGS-84 原生**：无需坐标转换
-- ✅ **高精度**：Google 地图精度高
-- ✅ **完整功能**：3D 地图、车道引导、实时路况
+发送设备断开后接收入口保持运行，再次连接可恢复。接收与浏览器播放均永久免费、不限时，不再记录每日试用额度。
 
-**限制**：
-- ❌ 需要 Google Cloud API Key（有免费额度）
-- ❌ 国内地图数据受限
+## 常见问题
 
-#### 🚀 腾讯导航 SDK（TENCENT）
+### 手机可以熄屏或锁屏吗？
 
-**工作原理**：集成腾讯导航 SDK，完整实现。
+投屏服务设计为在后台运行，不需要一直点亮安卓手机屏幕。地图投屏（含无线 CarPlay 浏览器）、AirPlay 与 USB 接收使用前台服务和 CPU 部分唤醒锁；锁屏不会主动停止服务。
 
-**特性**：
-- ✅ **国内优化**：针对中国地图和路况优化
-- ✅ **官方支持**：腾讯官方 SDK
-- ✅ **功能全面**：实时路况、车道引导、电子眼
+此前 Android 测试手机上，地图投屏在熄屏 35 秒后仍持续输出新帧。**这不是所有手机的长期锁屏保证**：厂商省电、后台清理、热点自动关闭或特权服务退出仍可能中断连接；无线／USB CarPlay 与 AirPlay 的真实发送设备锁屏回归仍需硬件验证。请允许后台运行，保持网络连接，勿强制停止服务。5.0 不设任何每日投屏时长限制。
 
-**限制**：
-- ❌ 需要腾讯开发者授权
+### 为什么打开地址却没有画面？
 
----
+先确认浏览器已连到正确的手机热点或局域网，地址和端口与 App 一致，再看 App 是否已收到发送设备的视频。USB 可查看认证与连接日志，并尝试兼容模式。公共 Wi-Fi 的设备隔离、热点自动关闭、USB 线不支持数据，都可能导致连接失败。
 
-### 2. 高德投射模式（Amap Projection）
+### 需要会员或赞助才能使用全部功能吗？
 
-通过 **MediaProjection API** 将高德车机版导航画面实时投射到 Navipilot 应用窗口中显示，不额外占用独立屏幕。
+**不需要。所有功能永久免费、不限时。** 升级后不再读取会员权益、本地解锁状态或已用完的每日额度，也不依赖赞助服务器来允许投屏。赞助纯属自愿；CarPlay 认证材料、系统授权和网络配置仍由用户准备。
 
-**工作原理**：
-```
-用户授权屏幕捕获 → 前台服务启动(Android 14+ 要求)
-    → getMediaProjection() → createVirtualDisplay()
-    → 高德车机版画面实时渲染到 SurfaceView
-```
+### 证书、私钥在哪里获取？安装包里有吗？
 
-**特性**：
-- ✅ **Android 14+ 单 APP 画面共享**：用户可只选择投射高德，不投射系统状态栏
-- ✅ **Surface 缓存机制**：未授权时缓存 Surface，授权后自动绑定
-- ✅ **分辨率自适应**：自动适配屏幕尺寸（最小 640×480）
-- ✅ **前台服务保活**：Android 14+ 要求 foregroundServiceType=mediaProjection
+正式安装包和未启用本机身份注入的普通 debug 包都不包含认证证书或私钥。用户需自行准备有权使用的身份或认证设备／服务。导入只验证文件格式及密钥匹配，不能保证 iPhone 信任该身份。请勿公开或转发私钥。
 
-**启动流程**：
-1. 用户点击"投射高德地图"
-2. 系统弹出授权框，用户选择高德地图车机版
-3. 前台服务启动 → 授权完成 → VirtualDisplay 创建
-4. 高德导航画面实时显示在 Navipilot 界面中
+### 可以同时开启几种投屏吗？
 
----
+不同模式会竞争 USB、VPN、端口及媒体资源，App 在切换相关页面时会停止冲突服务。建议一次只使用一种投屏模式。USB 在转到准备或赞助页时可继续运行，停止接收请使用 USB 页的停止按钮。
 
-### 3. 摄像头实时预览（Camera Preview）
+### 最新版可以直接覆盖安装吗？
 
-通过 **WebSocket** 直连 comma3 设备获取实时摄像头画面，H264 硬件解码 20fps 流畅显示。
+同包名、同签名且版本号更高的正式 APK 可直接覆盖更新，通常无需卸载。请以实际 Releases 中提供的安装包为准；卸载可能清除设置及已导入的本地身份。
 
-**数据流**：
-```
-comma3 摄像头 → WebSocket /ws/camera/road → H264 裸流
-    → MediaCodec 硬解码 → TextureView 渲染
+## 隐私、使用安全与兼容性
+
+投屏媒体和控制通道由手机本地服务提供，通过局域网传输；自愿赞助与更新功能会访问其配置的服务端。HTTP 投屏未加密，USB 入口无需 token，**只在可信网络开放，不要将端口映射到公网**。不使用时停止服务。
+
+车辆应在允许使用浏览器的状态下使用本工具；首次配置、排障及非驾驶所需操作请停车完成，驾驶员不得分心。特投屏不替代车辆安全系统，也不保证所有车型、系统版本、应用与编码格式兼容。
+
+Android 最低安装版本为 10；较老版本系统及不同厂商机型仍需实机验证。特斯拉浏览器能力可能随车型与系统版本变化，画面比例、声音和高清解码以实际设备表现为准。
+
+## 给开发者
+
+主应用为 Android 工程，`carplay-shared` / `carplay-host` 提供内置 CarPlay 能力，`web/commerce` 为独立赞助与更新服务，并兼容历史会员订单。研究资料不等于生产实现。
+
+在线赞助提供 **5、15、25、55 元**四档支付宝选项，使用原支付通道，以独立的 `sponsor_` 选项创建赞助订单。将新版 `web/commerce` 服务和 `catalog.json` 部署到已配置的服务器，并在服务端环境变量中配置 Z-Pay 商户参数后即可收取赞助；支付回调仍校验签名、金额并保持幂等。App 不会内置或请求商户密钥。旧服务未升级或未配置支付时，赞助页明确提示暂不可用，所有投屏功能不受影响。旧会员数据无需删除，新赞助订单不创建或延长会员权益。
+
+在仓库根目录运行：
+
+```powershell
+# Android 与 CarPlay 单元测试
+.\gradlew.bat :app:testDebugUnitTest :carplay-shared:testDebugUnitTest :carplay-host:testDebugUnitTest
+
+# 调试与发布构建
+.\gradlew.bat :app:assembleDebug
+.\gradlew.bat :app:assembleRelease
+
+# Android 真机测试
+.\gradlew.bat :app:connectedDebugAndroidTest
 ```
 
-**特性**：
-- ✅ **WebSocket 直连**：绕过 Compose StateFlow 管道的延迟，直接通过回调喂帧
-- ✅ **H264 硬件解码**：专用后台线程运行 MediaCodec，帧率控制在 20fps
-- ✅ **定时 Drain模式**：输出缓冲每 30ms drain一次，与输入解耦
-- ✅ **关键帧触发初始化**：收到关键帧（I Frame）时才初始化编解码器
-- ✅ **帧率控制**：超过20fps 的帧自动丢弃，防止 CPU 过载
+macOS / Linux 使用 `./gradlew` 替代 `.\gradlew.bat`。默认 ABI 为 `arm64-v8a`；需要双 ABI 时可添加 `-Pnavipilot.abis="arm64-v8a,armeabi-v7a"`。
 
-**性能优化**：
-- 解码引擎单例，复用 MediaCodec 实例
-- CameraDecodeEngine 在 TextureView 可用时才绑定 Surface
-- 降级路径：仍支持通过 StateFlow 传入帧数据
+发布 APK 输出到 `app/build/outputs/apk/release/app-release.apk`，需本机签名配置。`local.properties`、签名凭据、支付密钥、会员令牌及 MFi 私钥不得提交或公开。开发时的本地身份注入仅供授权的私有 debug 测试，不得用于公开分发。
 
----
+### 致谢与许可证
 
-### 4. 智能超车辅助系统
+特别感谢 **程序媛小姐姐**及其 [xcertplay](https://github.com/shilapi/xcertplay) 项目。特投屏的无线与 USB CarPlay 能力基于 xcertplay 进行集成、适配和完善；也感谢 [LoopLink](https://github.com/umarz317/LoopLink/tree/carplay-browser) 提供的浏览器接收实现与研究参考。xcertplay 遵循 GPLv3，第三方许可证保留在 `carplay-shared/LICENSE` 与 APK 的 `third_party_licenses` 资源中。
 
-基于 **comma3 设备感知**的多模式超车决策引擎。
+当前包含 CarPlay 的集成版本按 GNU GPL v3.0 开源，详见根目录 `LICENSE`。远端原有 MIT 许可及版权声明保留在 `LICENSE-MIT`，适用于原先以 MIT 发布的材料，不代表新增第三方 GPL 代码也按 MIT 授权。CarPlay 代码保留上游版权与许可；其他第三方组件仍以各自许可证为准。发布融合 APK 时应一并提供对应源码及许可证。开源不等于免除第三方商标、认证、内容版权或服务条款义务。
 
-#### 超车模式
+**公开仓库不包含发布签名文件及其密码、支付商户密钥、MFi 身份私钥／证书、本机 `local.properties`、生产数据库或发布 APK。** 商户参数请仅通过服务端环境变量配置；本地构建签名使用未跟踪的 `local.properties`。
 
-| 模式 | 说明 | 触发方式 |
-|------|------|---------|
-| **禁止超车**（Mode 0） | 完全关闭超车功能 | - |
-| **拨杆超车**（Mode 1） | 用户手动拨杆触发 | 用户操作 |
-| **自动超车**（Mode 2） | 系统自动检测并执行 | AI 决策 |
+## 开源构建与赞助服务
 
-#### 驾驶风格自适应
+赞助目录和支付后端位于 `web/commerce`。保留的旧套餐只为兼容历史订单，赞助订单不会授予或延长 License。若要启用实际收款，部署新版服务并在部署环境中设置 `ZPAY_PID`、`ZPAY_KEY`、`APP_PUBLIC_URL`；不得把真实值写入 `.env`、代码、APK 或 Git。模板 `.env.example` 只含空值／示例，可安全公开。收款资格、税务与支付机构条款由运营方自行确认。
 
-三种驾驶风格，自动调整超车参数：
-
-| 风格 | 速度差阈值 | 跟车距离 | 冷却时间 |
-|------|-----------|---------|---------|
-| **保守型** | 15 km/h | 60m | 30s |
-| **标准型** | 10 km/h | 50m | 20s |
-| **激进型** | 7 km/h | 40m | 10s |
-
-#### 决策流水线
-
-```
-1. 先决条件检查（速度、曲率、转向角）
-    ↓
-2. 前车检测（modelV2.lead0）
-    ↓
-3. 邻道安全检测（设备感知数据）
-    ↓
-4. 三帧防抖验证（连续 3 帧满足条件）
-    ↓
-5. TBT 方向偏好（出口避让）
-    ↓
-6. 2.5s 延迟执行
-    ↓
-7. 20s 冷却期
-```
-
----
-
-### 5. 驾驶评分系统
-
-**五维评分引擎**，全面评估驾驶水平：
-
-| 维度 | 权重 | 计算依据 |
-|------|------|----------|
-| **平稳性**（Smoothness） | 30% | 急加速/急刹车/急转弯次数 |
-| **预判力**（Prediction） | 25% | 速度波动 + 提前减速行为 |
-| **接管依赖**（Intervention） | 20% | 每 100km 接管次数（区分主动/被动） |
-| **节能**（Eco） | 15% | 巡航比例 + 速度经济性（60-90km/h 最佳） |
-| **NOO 稳定度**（Stability） | 10% | 自动驾驶使用时长/距离占比 |
-
-#### 驾驶风格标签
-
-- 🧘 **平稳型**：急加减速 < 0.3 次/km，速度 50-100km/h
-- 🔥 **激进型**：急加减速 > 2 次/km
-- 🏙️ **城市型**：平均速度 < 35km/h
-- 🛣️ **高速巡航型**：平均速度 > 90km/h
-- 🚗 **均衡型**：其他情况
-
-#### 成就系统
-
-8 项成就含进度追踪：
-
-- 🚀 **首次出发**：完成第一次驾驶记录
-- 🛣️ **百公里达人**：累计行驶 100 公里
-- 🏆 **千里驾驶员**：累计行驶 1000 公里
-- 🎯 **稳如泰山**：连续 50km 无接管
-- 👑 **NOO 专家**：连续 100km 无接管
-- 🧘 **平稳大师**：10 次行程平稳评分 ≥90
-- 🤖 **智驾先锋**：NOO 累计 500 公里
-- 🌿 **节能达人**：连续 5 次行程节能评分 ≥85
-
----
-
-### 6. 条件实验模式（CEM）
-
-根据 **7 种驾驶条件** 自动切换 openpilot 实验/Chill 模式：
-
-| 条件 | 说明 | 数据来源 | 推荐状态 |
-|------|------|---------|---------|
-| 1️⃣ **弯道检测** | ModelV2 曲率 > 阈值（默认 0.05） | WebSocket | ✅ 开 |
-| 2️⃣ **前车检测** | 前车慢/停止（默认 80m 内） | lead0 数据 | ✅ 开 |
-| 3️⃣ **低速条件** | 车速 < 阈值（有/无前车） | carState.vEgo | ✅ 开 |
-| 4️⃣ **导航转弯** | TBT 距离 < 阈值（默认 200m） | 导航数据 | ✅ 开 |
-| 5️⃣ **测速点** | 电子眼距离 < 阈值（默认 300m） | 导航数据 | ⬜ 关 |
-| 6️⃣ **驾驶状态** | 停车中/已停车 | 导航数据 | ⬜ 关 |
-| 7️⃣ **巡航调速** | 限速变化时临时切换 | 导航数据 | ⬜ 关 |
-
-**配置界面**：`AutoSwitchExperimentPage.kt` 提供参数滑块 + 开关控制。
-
----
-
-### 7. 设备管理与远程控制
-
-#### WebSocket 实时数据通道
-
-通过 **WebSocket** 直连 comma3 设备 carrot server（端口 7000），获取实时车辆数据：
-
-- **数据通道**：`/ws/raw_multiplex` — 订阅 carState/modelV2/controlsState/deviceState 等服务
-- **摄像头通道**：`/ws/camera/road` — 获取实时 H264 摄像头画面
-- **Cap'n Proto 解码**：内置轻量级 cereal消息解码器，解析设备实时状态
-- **设备状态监控**：CPU 温度/使用率、内存使用率、电池百分比、GPS 坐标
-
-**订阅的服务列表**：
-```
-carState, modelV2, controlsState, selfdriveState,
-deviceState, carrotMan, gpsLocationExternal
-```
-
-**设备状态数据**：
-| 字段 | 类型 | 说明 |
-|------|------|------|
-| `cpuTemp` | Float | CPU 温度（℃） |
-| `cpuUsage` | Float | CPU 使用率（%） |
-| `memoryUsage` | Float | 内存使用率（%） |
-| `batteryPercent` | Int | 电池百分比 |
-| `gpsLatitude/longitude` | Double | GPS 坐标 |
-
-#### SSH 连接管理
-
-基于 **SSHJ** 库，提供完整 SSH 能力：
-
-- **连接认证**：支持 RSA/ECDSA 私钥认证
-- **远程命令**：`execCommand()` 执行 shell 命令
-- **文件传输**：`uploadFile()` SCP 上传模型文件
-- **设备控制**：`rebootDevice()` 远程重启 comma3
-- **状态管理**：StateFlow 驱动 UI 响应
-
-#### 模型下载与管理
-
-`ModelSwitcherPage.kt` 提供 openpilot 驾驶模型的完整管理：
-
-- **模型清单**：从 GitLab 拉取 JSON（含签名验证）
-- **下载管理**：多文件并行下载 + 进度追踪
-- **SSH 上传**：通过 SSH 上传至 comma3
-- **本地管理**：列表展示已下载/未下载/下载中
-
-#### HTTP 参数配置
-
-`CarrotParamClient.kt` 提供毫秒级参数读写（HTTP 7000）：
-
-| 接口 | 方法 | 说明 |
-|------|------|------|
-| `/api/param_set` | POST | 设置参数：`{"name":"ExperimentalMode","value":1}` |
-| `/api/params_bulk` | GET | 批量读取：`?names=ExperimentalMode,LongControlMode` |
-
----
-
-### 8. 其他功能
-
-- **🔍 设备发现**：mDNS/NSD 自动发现 comma3 设备
-- **📍 停车位置记录**：自动记录停车坐标，支持步行导航找车
-- **📖 新手引导**：首次启动 5 页引导（导航/超车/评分/模型/实验模式）
-- **❓ 帮助中心**：内嵌 WebView，一键打开 comma3 Manager（http://deviceIP:7000）
-- **🔒 隐私合规**：`PrivacyDialog.kt` 展示隐私声明，符合 GDPR 等法规
-- **🗺️ OSM 地图**：MapLibre GL 支持 OpenStreetMap 离线瓦片（框架就绪）
-
----
-
-## 🏗️ 技术架构
-
-### 核心架构模式
-
-**协调器模式 + MVVM + Jetpack Compose**
-
-MainActivity 采用协调器模式拆分，实现关注点分离：
-
-```
-MainActivity.kt              # 应用入口（协调器）
-├── MainActivityCore.kt       # 核心业务逻辑 & 状态管理（ViewModel 层）
-├── MainActivityUI.kt         # Compose UI 组件（View 层）
-├── MainActivityUIComponents.kt  # UI 子组件拆分
-└── MainActivityLifecycle.kt  # 生命周期 & 初始化管理
-```
-
-**优势**：
-- ✅ 清晰的关注点分离
-- ✅ 可测试性（业务逻辑与 UI 解耦）
-- ✅ 生命周期管理独立
-- ✅ 支持并行开发
-
-### 数据流架构
-
-#### 主数据流（App → comma3）
-
-```
-导航数据源（高德/腾讯/Google）
-    ↓ 广播/SDK 回调
-广播/SDK 管理器 (AmapBroadcastManager, GoogleNavManager, TencentNaviManager)
-    ↓ 更新中央状态
-MutableState<CarrotManFields> (单一数据源 SSOT)
-    ↓ 订阅状态
-├── NetworkManager → CarrotManNetworkClient → UDP 7706 / TCP 7709 → comma3
-└── Compose UI（响应式渲染）
-```
-
-#### 反向数据流（comma3 → App）
-
-```
-comma3 设备 (carrot server)
-    ↓ WebSocket /ws/raw_multiplex
-CarrotWsClient（Cap'n Proto 解码 + 心跳 + 重连）
-    ↓ VehicleData
-AutoOvertakeManager（决策流水线）
-    ↓ 变道指令
-ZMQ 7710 → comma3（超车控制命令）
-```
-
-### 独特设计模式
-
-#### 1. Channel 背压控制
-
-**问题**：高德广播频率 ~20 Hz → 直接处理会 OOM
-
-**解决方案**：
-```kotlin
-private val intentChannel = Channel<Intent>(Channel.BUFFERED) // 容量 64
-
-override fun onReceive(context: Context?, intent: Intent?) {
-    intentChannel.trySend(intent) // 非阻塞，满时丢弃旧数据
-}
-
-// 单协程顺序处理，防止内存溢出
-receiverScope.launch {
-    for (intent in intentChannel) {
-        processIntent(intent)
-    }
-}
-```
-
-#### 2. 三模式导航互斥
-
-防止多个导航源同时更新状态导致数据冲突：
-
-```kotlin
-when (activeNavMode.value) {
-    "AMAP" -> processAmapBroadcast(intent)
-    "GOOGLE" -> processGoogleNavCallback(event)
-    "TENCENT" -> processTencentNavCallback(event)
-    else -> return // 跳过
-}
-```
-
-#### 3. 坐标系统适配器
-
-高德/腾讯使用 GCJ-02，Google 使用 WGS-84。内部统一存储 WGS-84，边界转换：
-
-```kotlin
-object CoordinateConverter {
-    fun gcj02ToWgs84(lat: Double, lon: Double): Pair<Double, Double>
-    fun wgs84ToGcj02(lat: Double, lon: Double): Pair<Double, Double>
-}
-```
-
-#### 4. 三帧防抖决策
-
-传感器噪声导致误触发超车，需要连续 3 帧都满足条件：
-
-```kotlin
-private val recentDecisions = ArrayDeque<Boolean>(3)
-
-fun shouldOvertake(): Boolean {
-    recentDecisions.addLast(checkConditions())
-    if (recentDecisions.size > 3) recentDecisions.removeFirst()
-    return recentDecisions.size == 3 && recentDecisions.all { it }
-}
-```
-
----
-
-## 🗺️ 导航模式
-
-### 模式对比
-
-| 导航模式 | 状态 | 坐标系 | 集成方式 | 成本 | 推荐场景 |
-|---------|------|--------|----------|------|---------|
-| **AMAP（高德车机版）** | ✅ 生产就绪 | GCJ-02 | 广播接收器 | 🆓 免费 | 日常使用（默认） |
-| **AMAP_MOBILE（高德手机 SDK）** | ✅ 生产就绪 | GCJ-02 | AMapNaviView 内嵌 | 🆓 免费 | 完整导航体验 |
-| **GOOGLE** | ✅ 生产就绪 | WGS-84 | Google Navigation SDK | 💰 需 API Key | 海外/高精度需求 |
-| **TENCENT** | ✅ 完整实现 | GCJ-02 | 腾讯导航 SDK | 💰 需授权 | 国内商业场景 |
-| **OSM** | ⚠️ 框架就绪 | WGS-84 | MapLibre GL | 🆓 免费 | 离线场景 |
-
-### 模式选择建议
-
-| 场景 | 推荐模式 | 理由 |
-|------|---------|------|
-| **日常通勤（国内）** | AMAP | 免费、稳定、无需配置 |
-| **完整导航功能** | AMAP_MOBILE | 路口大图、车道引导 |
-| **商业车队管理** | TENCENT | 商业授权、功能全面 |
-| **海外使用** | GOOGLE | 国际化、数据准确 |
-| **高精度需求** | GOOGLE | WGS-84 原生、无坐标偏移 |
-
----
-
-## 📡 通信协议
-
-### 端口概览
-
-| 端口/协议 | 方向 | 用途 | 频率 |
-|----------|------|------|------|
-| **UDP 7706** | → comma3 | 实时导航数据（GPS、限速、TBT、电子眼） | 5 Hz |
-| **TCP 7709** | → comma3 | 路线规划成功后的路线点坐标 | 一次性 |
-| **WebSocket 7000** | ↔ comma3 | 实时车辆/摄像头数据（主要通道） | 实时 |
-| **HTTP 7000** | ↔ comma3 | 参数读写 REST API | 按需 |
-| **ZMQ 7710** | → comma3 | 控制命令（超车变道指令） | 按需 |
-
-### UDP 7706 - 导航数据
-
-**数据包结构**（JSON 格式）：
-
-```json
-{
-  "carrotIndex": 123,
-  "epochTime": 1704067200,
-  "timezone": "Asia/Shanghai",
-  "goalPosX": 116.397128,
-  "goalPosY": 39.916527,
-  "szGoalName": "天安门",
-  "nRoadLimitSpeed": 60,
-  "nTBTDist": 200,
-  "nTBTTurnType": 12,
-  "szTBTMainText": "左转进入长安街",
-  "nSdiType": 1,
-  "nSdiSpeedLimit": 80,
-  "nSdiDist": 500,
-  "source_last": "AMAP"
-}
-```
-
-**主要字段**：
-
-| 字段 | 类型 | 说明 |
-|------|------|------|
-| `vpPosPointLat/Lon` | Double | GPS 坐标（WGS-84） |
-| `nRoadLimitSpeed` | Int | 道路限速（km/h） |
-| `nTBTDist` | Int | 转弯距离（米） |
-| `nTBTTurnType` | Int | 转弯类型（12=左转，13=右转等） |
-| `szTBTMainText` | String | 转弯提示文本 |
-| `nSdiType` | Int | 电子眼类型（1=测速，2=闯红灯等） |
-| `nGoPosDist/Time` | Int | 剩余距离/时间 |
-
-### WebSocket 7000 - 设备实时数据
-
-**数据通道**：`ws://deviceIP:7000/ws/raw_multiplex?services=carState,modelV2,controlsState,...`
-
-**订阅的服务**：
-- `carState`：车速、方向盘角度、盲区状态、转向灯
-- `modelV2`：前车距离/速度/置信度、车道线概率、路缘距离
-- `controlsState`：openpilot 启用状态、巡航速度
-- `selfdriveState`：自动驾驶状态
-- `deviceState`：CPU 温度/使用率、内存、电池、GPS
-- `carrotMan`：自定义导航数据
-- `gpsLocationExternal`：外部 GPS 数据
-
-**Cap'n Proto 解码**：内置 `CapnpReader` 轻量级解码器，直接解析 cereal 二进制消息。
-
-**心跳机制**：
-- **心跳间隔**：15 秒（WebSocket ping）
-- **数据超时**：4 秒无数据触发 `isDataTimeout` 状态
-- **重连策略**：指数退避（2s → 5s → 10s → 20s → 30s max）
-
-**摄像头通道**：`ws://deviceIP:7000/ws/camera/road`
-- 格式：`[4字节JSON元数据长度][JSON元数据][H264数据]`
-- 元数据包含：camera/codec/frameId/width/height/keyFrame
-
----
-
-##🛠️ 构建说明
-
-### 环境要求
-
-- **JDK**：JDK 11+
-- **Android Studio**：Arctic Fox (2020.3.1) 或更高版本
-- **Gradle**：7.5+ (使用 Gradle Wrapper)
-- **Kotlin**：2.1+
-
-### 构建命令
-
-```bash
-# Debug 构建（输出到 app/build/outputs/apk/debug/）
-./gradlew assembleDebug
-
-# Release 构建（需在 local.properties 配置签名密钥）
-./gradlew assembleRelease
-
-# 运行单元测试
-./gradlew test
-
-# 运行 instrumented test
-./gradlew connectedAndroidTest
-
-# 清理构建
-./gradlew clean
-
-# 代码检查
-./gradlew detekt
-```
-
-### ABI 配置
-
-默认仅编译 **arm64-v8a**（减少 APK 体积 40-50%），可通过 `navipilot.abis` 属性指定：
-
-```bash
-# 仅编译 arm64-v8a（默认）
-./gradlew assembleDebug
-
-# 同时编译 armeabi-v7a（增加 APK 体积）
-./gradlew assembleDebug -Pnavipilot.abis="arm64-v8a,armeabi-v7a"
-```
-
-### 本地配置
-
-创建 `local.properties` 文件（**勿提交到 Git**）：
-
-```properties
-# Android SDK 路径（Android Studio 自动生成）
-sdk.dir=/path/to/Android/sdk
-
-# 高德 Web 服务 REST API Key（可选，用于搜索兜底）
-AMAP_WEB_KEY=your_amap_web_key
-AMAP_WEB_SECRET=your_amap_web_secret
-
-# Google Maps API Key（用于 Google Navigation SDK 和 Places API）
-MAPS_API_KEY=your_google_maps_api_key
-
-# Release 签名配置（可选）
-RELEASE_STORE_PASSWORD=your_keystore_password
-RELEASE_KEY_ALIAS=your_key_alias
-RELEASE_KEY_PASSWORD=your_key_password
-```
-
-**注意事项**：
-- **高德 Android Key**：在 `AndroidManifest.xml` 的 `com.amap.api.v2.apikey` 配置，与 SHA1 + 包名绑定
-- **高德 Web Key**：可选配置，用于搜索 API 的兜底方案（须为「Web 服务」类型 Key）
-- **Google API Key**：在 [Google Cloud Console](https://console.cloud.google.com/) 创建，启用 Maps SDK 和 Places API
-
----
-
-## 📁 项目结构
-
-### 代码规模统计
-
-| 模块 | 文件数 | 说明 |
-|------|--------|------|
-| **核心入口** | 7 | MainActivity 协调器拆分 |
-| **网络通信** | 6 | WebSocket/UDP/TCP 发送、接收、参数读写 |
-| **导航集成** | 10 | 高德/Google/腾讯导航桥接 |
-| **投射服务** | 2 | MediaProjection 前台服务+管理器 |
-| **UI 组件** | 19 | 导航页面、投射视图、摄像头预览等 |
-| **数据与存储** | 3 | 偏好设置、WebSocket 客户端 |
-| **评分系统** | 3 | 五维评分引擎、数据采集 |
-| **基础设施** | 6 | DI、加密存储、错误上报 |
-| **其他** | 16 | 数据模型、常量、权限管理等 |
-| **总计** | **~80** | Kotlin 源文件 |
-
-### 核心模块
-
-```
-com.example.navipilot/
-├── [应用入口与协调]
-│   ├── MainActivity.kt                  # 入口协调器
-│   ├── MainActivityCore.kt             # 核心业务逻辑
-│   ├── MainActivityUI.kt               # Compose UI 主组件
-│   ├── MainActivityUIComponents.kt     # UI 组件拆分
-│   ├── MainActivityLifecycle.kt        # 生命周期管理
-│   ├── CarrotApplication.kt            # Application 初始化（Koin DI）
-│   └── CarrotAmapForegroundService.kt # 前台服务
-│
-├── [数据模型与状态]
-│   ├── CarrotManDataModels.kt          # UDP/TCP 协议数据模型
-│   ├── CarrotManFields.kt              # 中央状态容器（SSOT）
-│   └── VehicleDataModels.kt           # comma3 车辆数据模型
-│
-├── [网络通信层]
-│   ├── CarrotManNetworkClient.kt       # UDP 7706 + TCP 7709 发送
-│   ├── CarrotWsClient.kt              # WebSocket 实时数据通道
-│   ├── XiaogeDataReceiver.kt # (旧版 TCP 7711 接收器，保留)
-│   ├── CarrotParamClient.kt           # HTTP 7000 参数读写
-│   └── NetworkManager.kt              # 网络层统一编排
-│
-├── [投射服务] (高德地图投射)
-│   ├── AmapProjectionManager.kt       # MediaProjection 生命周期管理
-│   └── AmapProjectionService.kt       # 前台服务（Android 14+ 要求）
-│
-├── [导航集成层] navigation/
-│   ├── AmapBroadcastManager.kt         # 高德车机版广播接收
-│   ├── AmapBroadcastHandlers.kt       # 高德数据解析器
-│   ├── AmapNavDataBridge.kt # 高德 → CarrotManFields 桥接
-│   ├── GoogleNavManager.kt            # Google Navigation SDK 管理
-│   ├── GoogleNavDataBridge.kt        # Google → CarrotManFields 桥接
-│   ├── TencentNavDataBridge.kt # 腾讯导航数据桥接
-│   ├── CoordinateConverter.kt        # GCJ-02 ↔ WGS-84 转换
-│   ├── GeoUtils.kt # 地理计算工具
-│   └── TurnTypeTextInference.kt      # 转向类型文本推断
-│
-├── [决策系统层]
-│   ├── AutoOvertakeManager.kt # 超车决策引擎（三帧防抖）
-│   └── ConditionalExperimentManager.kt # 条件实验模式管理器
-│
-├── [驾驶评分系统] scoring/
-│   ├── DrivingScoreEngine.kt         # 五维评分引擎
-│   ├── DrivingDataCollector.kt       # 数据采集器
-│   └── DrivingSession.kt            # 驾驶会话数据模型
-│
-├── [UI 组件层] ui/components/
-│   ├── GoogleNavPage.kt             # Google NavigationView 嵌入页
-│   ├── TencentNavPage.kt           # 腾讯导航 SDK 页面
-│   ├── AmapProjectionView.kt       # 高德投射 SurfaceView 组件
-│   ├── CameraPreview.kt            # 摄像头预览（H264 解码）
-│   ├── OsmMapView.kt               # OSM 地图组件（MapLibre GL）
-│   ├── MapSearchService.kt         # 统一地点搜索
-│   ├── ModelSwitcherPage.kt        # openpilot 驾驶模型管理
-│   ├── AutoSwitchExperimentPage.kt # 条件实验模式配置页
-│   ├── ProfilePage.kt              # 个人中心（评分概览）
-│   ├── OnboardingScreen.kt        # 新手引导（5 页）
-│   ├── HelpPage.kt # 帮助中心
-│   ├── PrivacyDialog.kt           # 隐私声明对话框
-│   └── Carrot7706JsonDebugOverlay.kt # UDP 7706 数据调试层
-│
-├── [驾驶报告] ui/driving/
-│   ├── DrivingReportScreen.kt       # 驾驶报告界面（五维雷达图）
-│   └── DrivingReportShareImage.kt  # 分享图片生成
-│
-├── [设备发现] ui/discovery/
-│   └── CommaDeviceDiscovery.kt    # comma3 设备发现（NSD/mDNS）
-│
-├── [数据与存储] data/
-│   ├── PreferenceRepository.kt    # 偏好设置仓库
-│   └── SshConnectionManager.kt   # SSH 连接管理（SSHJ）
-│
-├── [依赖注入] di/
-│   └── AppModule.kt # Koin 依赖注入模块
-│
-└── [其他]
-    ├── DeviceManager.kt           # 设备生命周期管理
-    ├── LocationSensorManager.kt   # GPS 定位传感器
-    ├── PermissionManager.kt # Android 权限管理
-    └── Constants.kt # 全局常量定义
-```
-
----
-
-## 🔧 依赖技术
-
-### 核心技术栈
-
-- **语言**：Kotlin 2.1
-- **UI 框架**：Jetpack Compose + Material 3
-- **异步处理**：Kotlin Coroutines + Flow + Channel
-- **依赖注入**：Koin 3.5.3
-- **网络通信**：OkHttp 4.12 + Gson
-- **消息队列**：ZeroMQ (JeroMQ 0.6.0)
-
-### 地图与导航
-
-- **地图渲染**：MapLibre GL Native 11.8（OSM 瓦片）
-- **高德地图**：合并 JAR（3D 地图 + 导航 + 搜索 + 定位）
-- **Google 导航**：Google Navigation SDK 7.0.0
-- **腾讯导航**：腾讯地图导航 SDK 7.5.0
-
-### 数据存储
-
-- **偏好设置**：SharedPreferences + DataStore Preferences
-- **加密存储**：EncryptedSharedPreferences
-- **文件传输**：SSHJ 0.38.0 + BouncyCastle 1.77
-
-### 媒体
-
-- **摄像头解码**：MediaCodec（H264 硬件解码）
-- **画面投射**：MediaProjection API
-- **日志**：Timber 5.0.1
-- **媒体播放**：Media3 ExoPlayer 1.2.1
-
-### 测试
-
-- **框架**：JUnit 5 + MockK 1.13.8 + Google Truth
-
----
-
-## 🤝 贡献指南
-
-我们欢迎所有形式的贡献！
-
-### 贡献方式
-
-1. **Fork 仓库**：点击右上角 Fork 按钮
-2. **创建分支**：`git checkout -b feature/your-feature`
-3. **提交代码**：`git commit -m "feat: add your feature"`
-4. **推送分支**：`git push origin feature/your-feature`
-5. **创建 Pull Request**：提交 PR 到 `main` 分支
-
-### 代码规范
-
-- **Kotlin**：遵循 [Kotlin 官方编码规范](https://kotlinlang.org/docs/coding-conventions.html)
-- **Commit**：使用 [Conventional Commits](https://www.conventionalcommits.org/) 格式
-- **代码检查**：运行 `./gradlew detekt` 检查代码质量
-
-### 提交类型
-
-- `feat`: 新功能
-- `fix`: Bug 修复
-- `docs`: 文档更新
-- `style`: 代码格式（不影响功能）
-- `refactor`: 重构
-- `test`: 测试相关
-- `chore`: 构建/工具链相关
-
----
-
-## 📄 开源协议
-
-本项目采用 **MIT License** 开源协议。
-
-### 协议说明
-
-- ✅ 允许商业使用
-- ✅ 允许修改和分发
-- ✅ 允许私有使用
-- ⚠️ 需保留版权声明
-- ⚠️ 软件按"原样"提供，不提供任何保证
-
-详见 [LICENSE](LICENSE) 文件。
-
----
-
-## 📮 联系方式
-
-- **Issue**：[GitHub Issues](https://github.com/navipilot/CPlink/issues)
-- **讨论区**：[GitHub Discussions](https://github.com/navipilot/CPlink/discussions)
-- **邮箱**：support@navipilot.com
-
----
-
-## 🎯 路线图
-
-### v2.7（规划中）
-
-- [ ] 行程回放功能（GPS 轨迹可视化）
-- [ ] 语音播报增强（多语言、自定义 TTS）
-- [ ] 夜间模式优化（日出日落自动切换）
-- [ ] 多车协同（位置共享、车队路线同步）
-
-### v2.8（未来计划）
-
-- [ ] OBD 数据集成（实时油耗、故障码诊断）
-- [ ] 云端数据同步（跨设备同步驾驶记录）
-- [ ] 社区功能（路况众包、驾驶技巧分享）
-- [ ] API 开放平台（RESTful API + Webhook）
-
----
-
-## 🙏 致谢
-
-感谢以下开源项目和组织：
-
-- **[comma.ai](https://comma.ai/)**：openpilot 自动驾驶系统
-- **[高德地图](https://lbs.amap.com/)**：导航 SDK 和地图服务
-- **[Google Maps Platform](https://developers.google.com/maps)**：Navigation SDK
-- **[OpenStreetMap](https://www.openstreetmap.org/)**：开源地图数据
-- **[MapLibre](https://maplibre.org/)**：开源地图渲染引擎
-- **[Kotlin](https://kotlinlang.org/)**：现代化编程语言
-- **[Jetpack Compose](https://developer.android.com/jetpack/compose)**：声明式 UI 框架
-
----
-
-## ⭐ Star History
-
-[![Star History Chart](https://api.star-history.com/svg?repos=navipilot/CPlink&type=Date)](https://star-history.com/#navipilot/CPlink&Date)
-
----
-
-<div align="center">
-
-**如果这个项目对你有帮助，请给我们一个 ⭐️ Star！**
-
-Made with ❤️ by Navipilot Team
-
-</div>
+本地没有发布签名配置时，可构建未签名／debug 包进行测试；正式签名配置仅保存在本机 `local.properties` 或 CI secret 中，严禁提交 keystore 或密码。

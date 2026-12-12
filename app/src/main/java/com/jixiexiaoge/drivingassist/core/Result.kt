@@ -58,17 +58,6 @@ enum class ErrorCode(val code: Int, val description: String) {
     DATA_INVALID(2002, "数据无效"),
     DATA_NOT_FOUND(2003, "数据不存在"),
     
-    // GPS/定位错误 (3000-3999)
-    GPS_PERMISSION_DENIED(3001, "GPS权限被拒绝"),
-    GPS_NOT_AVAILABLE(3002, "GPS不可用"),
-    GPS_ACCURACY_LOW(3003, "GPS精度过低"),
-    
-    // 业务错误 (4000-4999)
-    AMAP_BROADCAST_ERROR(4001, "高德广播接收失败"),
-    OPENPILOT_CONNECTION_ERROR(4002, "OpenPilot连接失败"),
-    XIAOGE_CONNECTION_ERROR(4003, "小鸽数据连接失败"),
-    OVERTAKE_CONDITION_NOT_MET(4004, "超车条件不满足"),
-    
     // 系统错误 (5000-5999)
     PERMISSION_DENIED(5001, "权限被拒绝"),
     SERVICE_NOT_AVAILABLE(5002, "服务不可用"),

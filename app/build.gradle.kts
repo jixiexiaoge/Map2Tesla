@@ -1,15 +1,36 @@
 import java.util.Properties
-import java.io.FileOutputStream
-import java.util.jar.JarFile
-import java.util.jar.JarOutputStream
-import java.util.jar.JarEntry
-import org.objectweb.asm.*
+import org.gradle.api.tasks.Sync
 
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.detekt)
+}
+
+val localMfiTestIdentityDir = providers.gradleProperty("navipilot.localMfiTestIdentityDir").orNull
+val debugMfiAssets = layout.buildDirectory.dir("generated/localMfiDebugAssets")
+if (localMfiTestIdentityDir != null) {
+    val prepareDebugLocalMfiIdentity = tasks.register<Sync>("prepareDebugLocalMfiIdentity") {
+        val identityDir = file(localMfiTestIdentityDir)
+        from(files(
+            identityDir.resolve("identity.pk8"),
+            identityDir.resolve("certificate.p7b"),
+        )) {
+            into("offline-mfi")
+        }
+        into(debugMfiAssets)
+        doFirst {
+            require(identityDir.resolve("identity.pk8").isFile &&
+                identityDir.resolve("certificate.p7b").isFile
+            ) {
+                "Debug MFi test identity requires identity.pk8 and certificate.p7b"
+            }
+        }
+    }
+    tasks.matching { it.name == "mergeDebugAssets" }.configureEach {
+        dependsOn(prepareDebugLocalMfiIdentity)
+    }
 }
 
 detekt {
@@ -20,7 +41,10 @@ detekt {
 
 android {
     namespace = "com.jixiexiaoge.drivingassist"
-    compileSdk = 35
+    compileSdk = 36
+    if (localMfiTestIdentityDir != null) {
+        sourceSets.getByName("debug").assets.srcDir(debugMfiAssets)
+    }
 
     val navAbiList: List<String> =
         (project.findProperty("navipilot.abis") as String?)
@@ -30,11 +54,12 @@ android {
             ?: listOf("arm64-v8a")
 
     defaultConfig {
-        applicationId = "com.jixiexiaoge.drivingassist"
+        applicationId = "com.jixiexiaoge.map2tesla"
         minSdk = 29
         targetSdk = 35
-        versionCode = 26082901
-        versionName = "v26082901"
+        versionCode = 26121202
+        versionName = "6.0"
+        resourceConfigurations += listOf("zh", "en")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -58,7 +83,7 @@ android {
             val localPropsFile = rootProject.file("local.properties")
             if (localPropsFile.exists()) props.load(localPropsFile.inputStream())
             
-            storeFile = file("release.keystore")
+            storeFile = project.file(props.getProperty("RELEASE_STORE_FILE", "release.keystore"))
             storePassword = props.getProperty("RELEASE_STORE_PASSWORD", "")
             keyAlias = props.getProperty("RELEASE_KEY_ALIAS", "")
             keyPassword = props.getProperty("RELEASE_KEY_PASSWORD", "")
@@ -67,12 +92,16 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
-            isShrinkResources = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             isDebuggable = false
             isJniDebuggable = false
             isPseudoLocalesEnabled = false
             isCrunchPngs = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
             signingConfig = signingConfigs.getByName("release")
         }
         debug {
@@ -86,12 +115,7 @@ android {
             packaging {
                 jniLibs {
                     pickFirsts += listOf("**/libc++_shared.so")
-                    keepDebugSymbols += setOf(
-                        "*/libc++_shared.so",
-                        "*/libnavicore.so",
-                        "*/libsynthesizer.so",
-                        "*/libtxmapvis.so"
-                    )
+                    keepDebugSymbols += setOf("*/libc++_shared.so")
                 }
             }
         }
@@ -99,7 +123,6 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
-        isCoreLibraryDesugaringEnabled = true
     }
     
     // Kotlin JVM 目标版本（必须与 Java compileOptions 一致）
@@ -120,11 +143,17 @@ android {
         // enableStrongSkippingMode = true  // 已废弃，使用featureFlags
     }
 
-    // Google Navigation SDK 需要较大的 heap（Gradle 9.x 已移除 dexOptions javaMaxHeapSize）
-
     buildFeatures {
         compose = true
         buildConfig = true  // 启用BuildConfig生成
+        aidl = true
+    }
+
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
     }
 
     lint {
@@ -134,6 +163,9 @@ android {
 
     // R8优化配置
     packaging {
+        dex {
+            useLegacyPackaging = true
+        }
         resources {
             excludes += setOf(
                 "META-INF/DEPENDENCIES",
@@ -152,6 +184,12 @@ android {
                 "META-INF/versions/*",
                 "META-INF/INDEX.LIST",
                 "META-INF/io.netty.versions.properties",
+                "META-INF/versions/9/OSGI-INF/**",
+                "META-INF/androidx/**",
+                "DebugProbesKt.bin",
+                "kotlin-tooling-metadata.json",
+                "org/bouncycastle/pqc/**",
+                "org/bouncycastle/x509/CertPathReviewerMessages*.properties",
             )
         }
         jniLibs {
@@ -162,17 +200,13 @@ android {
     }
     
     
-    // 启用资源混淆（使用新的 androidResources API）
-    androidResources {
-        noCompress += setOf("tflite", "lite")
-        ignoreAssetsPattern += setOf("!.svn", "!.git", "!.ds_store", "!*.scc", ".*", "<dir>_*", "!CVS", "!thumbs.db", "!picasa.ini", "!*~")
-    }
 }
 
 
 
 dependencies {
 
+    implementation(project(":carplay-host"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
@@ -187,66 +221,20 @@ dependencies {
 
     // AppCompat - 已移除（原为腾讯SDK drawable主题解析）
 
-    // HTTP客户端 - 用于导航确认API请求和反馈提交
-    implementation("com.squareup.okhttp3:okhttp:4.12.0")
-    debugImplementation("com.squareup.okhttp3:logging-interceptor:4.12.0")
-    implementation("com.google.code.gson:gson:2.10.1")
-    
-    // ExoPlayer - 用于视频播放
-    // 已移除（无代码使用）
-    // implementation("androidx.media3:media3-exoplayer:1.2.1")
-    // implementation("androidx.media3:media3-ui:1.2.1")
-    // implementation("androidx.media3:media3-common:1.2.1")
-    
-
-    
-    // Koin依赖注入 - 已移除（无使用）
-    // implementation("io.insert-koin:koin-android:3.5.3")
-    // implementation("io.insert-koin:koin-androidx-compose:3.5.3")
-    // implementation("io.insert-koin:koin-androidx-navigation:3.5.3")
-    
-    // Timber日志库 - P2 代码质量优化
-    implementation("com.jakewharton.timber:timber:5.0.1")
-    
-    // DataStore - P3 功能增强（示例）
-    // 已移除（无代码使用）
-    // implementation("androidx.datastore:datastore-preferences:1.0.0")
-    
-    // 🆕 安全存储（EncryptedSharedPreferences）
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
 
-    // Lane-line segmentation inference on road-camera snapshots from comma3
-    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
-
-    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
-
-    // ZeroMQ - 已移除（无使用）
-    // implementation("org.zeromq:jeromq:0.6.0")
-
-    // SSH - 用于远程连接 comma3 设备
-    // 已移除（SshConnectionManager 已删除）
-    // implementation("com.hierynomus:sshj:0.38.0")
-    //
-    // SLF4J - SSHJ依赖的日志框架
-    // implementation("org.slf4j:slf4j-api:2.0.9")
-    // implementation("com.github.tony19:logback-android:3.0.0")
-    //
-    // BouncyCastle - 用于解析 RSA 私钥（SSHJ需要）
-    // implementation("org.bouncycastle:bcprov-jdk18on:1.77")
-    // BouncyCastle - 已移除（SSH 已删除）
-    // implementation("org.bouncycastle:bcpkix-jdk18on:1.77")
-
-    // 测试框架 - P0 优先级优化
+    implementation("org.lsposed.hiddenapibypass:hiddenapibypass:4.3")
+    implementation("com.linkedin.dexmaker:dexmaker:2.28.3")
+    implementation("org.nanohttpd:nanohttpd-websocket:2.3.1")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+    implementation("com.jakewharton.timber:timber:5.0.1")
+    implementation("org.bouncycastle:bcprov-jdk18on:1.78.1")
     testImplementation(libs.junit)
-    testImplementation("com.google.truth:truth:1.1.5")  // Google Truth 断言库
-    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.7.3")  // 协程测试
-    testImplementation("io.mockk:mockk:1.13.8")  // Kotlin Mock 框架
     
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.ui.test.junit4)
-    androidTestImplementation("io.mockk:mockk-android:1.13.8")  // Android Mock 支持
     
     debugImplementation(libs.androidx.ui.tooling)
     debugImplementation(libs.androidx.ui.test.manifest)

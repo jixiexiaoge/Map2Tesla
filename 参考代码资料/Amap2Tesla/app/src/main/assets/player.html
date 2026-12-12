@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+  <title>Amap2Tesla</title>
+  <style>
+    html, body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      overflow: hidden;
+      background: #000;
+      color: #fff;
+      font-family: sans-serif;
+    }
+    #screen {
+      width: 100vw;
+      height: 100vh;
+      display: block;
+      object-fit: contain;
+      background: #000;
+      touch-action: none;
+    }
+    #status {
+      position: fixed;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      padding: 14px 20px;
+      border-radius: 8px;
+      background: rgba(0, 0, 0, .7);
+      font-size: 20px;
+      text-align: center;
+      white-space: nowrap;
+      pointer-events: none;
+    }
+    #stats {
+      position: fixed;
+      right: 12px;
+      top: 12px;
+      padding: 7px 10px;
+      border-radius: 6px;
+      background: rgba(0, 0, 0, .62);
+      color: #7dff9a;
+      font: 15px/1.2 monospace;
+      white-space: nowrap;
+      pointer-events: none;
+    }
+    #back {
+      position: fixed;
+      left: 12px;
+      top: 12px;
+      z-index: 2;
+      border: 0;
+      border-radius: 6px;
+      padding: 8px 14px;
+      background: rgba(0, 0, 0, .62);
+      color: #fff;
+      font-size: 16px;
+      touch-action: manipulation;
+    }
+  </style>
+</head>
+<body>
+  <img id="screen" src="/stream" alt="高德地图投屏">
+  <button id="back" type="button">返回</button>
+  <div id="status">正在连接手机...</div>
+  <div id="stats">0.0 FPS</div>
+  <script>
+    const screen = document.getElementById('screen');
+    const status = document.getElementById('status');
+    const stats = document.getElementById('stats');
+    const back = document.getElementById('back');
+    const pointerIds = new Map();
+    const lastMoveAt = new Map();
+    let control = null;
+    let heartbeatTimer = null;
+    let retryTimer = null;
+    let retryReason = '';
+    let retryRemaining = 0;
+    let retryReloadStream = false;
+    let reconnecting = false;
+    let outputWidth = 1180;
+    let outputHeight = 920;
+    let viewportTimer = null;
+
+    screen.addEventListener('load', () => {
+      if (control && control.readyState === WebSocket.OPEN) {
+        reconnecting = false;
+        status.style.display = 'none';
+      }
+    });
+
+    screen.addEventListener('error', () => {
+      scheduleRetry('视频流连接异常', true);
+    });
+
+    function connectControl() {
+      if (control &&
+          (control.readyState === WebSocket.OPEN ||
+           control.readyState === WebSocket.CONNECTING)) {
+        return;
+      }
+      const scheme = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      control = new WebSocket(scheme + '//' + location.host + '/control');
+      control.addEventListener('open', () => {
+        clearInterval(heartbeatTimer);
+        heartbeatTimer = setInterval(() => {
+          if (control && control.readyState === WebSocket.OPEN) {
+            control.send(JSON.stringify({ type: 'ping' }));
+          }
+        }, 2000);
+        reconnecting = false;
+        status.style.display = 'none';
+        reportViewport();
+      });
+      control.addEventListener('close', () => {
+        clearInterval(heartbeatTimer);
+        pointerIds.clear();
+        lastMoveAt.clear();
+        scheduleRetry('控制连接已断开', false);
+      });
+      control.addEventListener('error', () => {
+        scheduleRetry('控制连接异常', false);
+      });
+    }
+
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && !retryTimer &&
+          (!control || control.readyState === WebSocket.CLOSED)) {
+        connectControl();
+      }
+    });
+
+    function viewportSize() {
+      return {
+        width: Math.round(window.innerWidth),
+        height: Math.round(window.innerHeight)
+      };
+    }
+
+    function reportViewport() {
+      if (!control || control.readyState !== WebSocket.OPEN) return;
+      const viewport = viewportSize();
+      control.send(JSON.stringify({
+        type: 'viewport',
+        width: viewport.width,
+        height: viewport.height
+      }));
+    }
+
+    function scheduleViewportReport() {
+      clearTimeout(viewportTimer);
+      viewportTimer = setTimeout(reportViewport, 300);
+    }
+
+    window.addEventListener('resize', scheduleViewportReport);
+
+    function scheduleRetry(reason, reloadStream) {
+      retryReason = reason;
+      retryReloadStream = retryReloadStream || reloadStream;
+      if (retryTimer) {
+        renderRetry();
+        return;
+      }
+
+      retryRemaining = 5;
+      renderRetry();
+      retryTimer = setInterval(() => {
+        retryRemaining -= 1;
+        if (retryRemaining > 0) {
+          renderRetry();
+          return;
+        }
+
+        clearInterval(retryTimer);
+        retryTimer = null;
+        reconnecting = true;
+        status.textContent = '正在重新连接手机...';
+        status.style.display = 'block';
+        if (retryReloadStream) {
+          screen.src = '/stream?t=' + Date.now();
+        }
+        retryReloadStream = false;
+        connectControl();
+        setTimeout(updateStats, 500);
+      }, 1000);
+    }
+
+    function renderRetry() {
+      status.textContent =
+        retryReason + '，' + retryRemaining + ' 秒后重试连接';
+      status.style.display = 'block';
+    }
+
+    function allocatePointerId(browserId) {
+      if (pointerIds.has(browserId)) return pointerIds.get(browserId);
+      const used = new Set(pointerIds.values());
+      const id = used.has(0) ? (used.has(1) ? null : 1) : 0;
+      if (id !== null) pointerIds.set(browserId, id);
+      return id;
+    }
+
+    function normalizedPoint(event) {
+      const rect = screen.getBoundingClientRect();
+      const scale = Math.min(
+        rect.width / outputWidth,
+        rect.height / outputHeight
+      );
+      const width = outputWidth * scale;
+      const height = outputHeight * scale;
+      const left = rect.left + (rect.width - width) / 2;
+      const top = rect.top + (rect.height - height) / 2;
+      return {
+        x: Math.max(0, Math.min(1, (event.clientX - left) / width)),
+        y: Math.max(0, Math.min(1, (event.clientY - top) / height))
+      };
+    }
+
+    function sendPointer(event, action) {
+      if (!control || control.readyState !== WebSocket.OPEN) return;
+      const pointerId = action === 0
+        ? allocatePointerId(event.pointerId)
+        : pointerIds.get(event.pointerId);
+      if (pointerId === undefined || pointerId === null) return;
+      const point = normalizedPoint(event);
+      control.send(JSON.stringify({
+        type: 'pointer',
+        action,
+        pointerId,
+        x: point.x,
+        y: point.y
+      }));
+      if (action === 1 || action === 3) {
+        pointerIds.delete(event.pointerId);
+        lastMoveAt.delete(event.pointerId);
+      }
+    }
+
+    screen.addEventListener('pointerdown', event => {
+      event.preventDefault();
+      screen.setPointerCapture(event.pointerId);
+      sendPointer(event, 0);
+    });
+
+    screen.addEventListener('pointermove', event => {
+      if (!pointerIds.has(event.pointerId)) return;
+      event.preventDefault();
+      const now = performance.now();
+      if (now - (lastMoveAt.get(event.pointerId) || 0) < 16) return;
+      lastMoveAt.set(event.pointerId, now);
+      sendPointer(event, 2);
+    });
+
+    screen.addEventListener('pointerup', event => {
+      event.preventDefault();
+      sendPointer(event, 1);
+    });
+
+    screen.addEventListener('pointercancel', event => {
+      sendPointer(event, 3);
+    });
+
+    back.addEventListener('click', event => {
+      event.preventDefault();
+      if (control && control.readyState === WebSocket.OPEN) {
+        control.send(JSON.stringify({ type: 'key', keyCode: 4 }));
+      }
+    });
+
+    async function updateStats() {
+      try {
+        const response = await fetch('/health?t=' + Date.now(), { cache: 'no-store' });
+        if (!response.ok) throw new Error('HTTP ' + response.status);
+        const health = await response.json();
+        if (health.width > 0 && health.height > 0) {
+          outputWidth = health.width;
+          outputHeight = health.height;
+        }
+        const resolution = health.width > 0 && health.height > 0
+          ? health.width + '×' + health.height
+          : '--';
+        const browserViewport = viewportSize();
+        const viewport = browserViewport.width + '×' + browserViewport.height;
+        stats.textContent =
+          '输出 ' + resolution +
+          ' · 浏览器 ' + viewport +
+          ' · ' + health.densityDpi + ' DPI' +
+          ' · ' + health.targetFps + ' Hz' +
+          ' · ' + Number(health.fps).toFixed(1) + ' FPS' +
+          ' · 控制 ' + health.controlClients;
+        if (!health.running) {
+          scheduleRetry(
+            '手机投屏异常：' + (health.status || '服务未运行'),
+            true
+          );
+        } else if (!retryTimer && !reconnecting &&
+                   control && control.readyState === WebSocket.OPEN) {
+          status.style.display = 'none';
+        }
+      } catch (error) {
+        stats.textContent = '-- FPS';
+        scheduleRetry('无法连接手机投屏服务', true);
+      }
+    }
+
+    connectControl();
+    updateStats();
+    setInterval(updateStats, 1000);
+    setInterval(reportViewport, 5000);
+  </script>
+</body>
+</html>
