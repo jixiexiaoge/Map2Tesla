@@ -56,7 +56,7 @@ class PrivilegedDisplayService : IPrivilegedDisplayService.Stub() {
             if (Build.VERSION.SDK_INT == Build.VERSION_CODES.Q) {
                 val displayManager = context.getSystemService(DisplayManager::class.java)
                 return if (displayManager != null) {
-                    "可用：Android 10 兼容虚拟屏，uid=${Process.myUid()}"
+                    "可用：Android 10 兼容虚拟屏，uid=${Process.myUid()}, iface=${PrivilegedContract.INTERFACE_VERSION}"
                 } else {
                     "不可用：系统未提供 DisplayManager"
                 }
@@ -71,7 +71,8 @@ class PrivilegedDisplayService : IPrivilegedDisplayService.Stub() {
                 "不可用：找不到 DisplayManagerGlobal.createVirtualDisplay"
             } else {
                 "可用：uid=${Process.myUid()}, sdk=${Build.VERSION.SDK_INT}, " +
-                    "package=${context.packageName}, opPackage=${context.opPackageName}"
+                    "package=${context.packageName}, opPackage=${context.opPackageName}, " +
+                    "iface=${PrivilegedContract.INTERFACE_VERSION}"
             }
         } catch (error: Throwable) {
             "不可用：${error.rootMessage()}"
@@ -414,7 +415,6 @@ class PrivilegedDisplayService : IPrivilegedDisplayService.Stub() {
     ): Int {
         require(width > 0 && height > 0 && densityDpi > 0)
         require(surface.isValid)
-        releaseAllDisplays()
 
         val context = systemContext()
         if (Build.VERSION.SDK_INT == Build.VERSION_CODES.Q) {
@@ -842,18 +842,7 @@ class PrivilegedDisplayService : IPrivilegedDisplayService.Stub() {
         }
     }
 
-    private fun systemContext(): Context {
-        val activityThread = Class.forName("android.app.ActivityThread")
-        val thread = activityThread.getMethod("currentActivityThread").invoke(null)
-            ?: activityThread.getMethod("systemMain").invoke(null)
-        val systemBase = activityThread.getMethod("getSystemContext").invoke(thread) as Context
-        val base = systemBase.createPackageContext(SHELL_PACKAGE, Context.CONTEXT_IGNORE_SECURITY)
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            AttributedShellContext(base)
-        } else {
-            ShellContext(base)
-        }
-    }
+    private fun systemContext(): Context = shellSystemContext()
 
     private fun virtualDisplayFlags(): Int {
         return when {
@@ -944,27 +933,4 @@ class PrivilegedDisplayService : IPrivilegedDisplayService.Stub() {
             setOf(RegexOption.DOT_MATCHES_ALL)
         )
     }
-}
-
-private open class ShellContext(base: Context) : ContextWrapper(base) {
-    override fun getPackageName(): String = "com.android.shell"
-
-    override fun getOpPackageName(): String = "com.android.shell"
-}
-
-@androidx.annotation.RequiresApi(Build.VERSION_CODES.S)
-private class AttributedShellContext(base: Context) : ShellContext(base) {
-    private val shellAttributionSource = AttributionSource.Builder(Process.myUid())
-        .setPackageName("com.android.shell")
-        .build()
-
-    override fun getAttributionTag(): String? = null
-
-    override fun getAttributionSource(): AttributionSource = shellAttributionSource
-}
-
-private fun Throwable.rootMessage(): String {
-    var current: Throwable = this
-    while (current.cause != null) current = current.cause!!
-    return current.message ?: current.javaClass.simpleName
 }

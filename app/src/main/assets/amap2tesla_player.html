@@ -21,12 +21,10 @@
       font-family: "Microsoft YaHei", "PingFang SC", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
     }
     #screen {
-      width: 100vw;
-      height: 100vh;
-      width: 100dvw;
-      height: 100dvh;
-      max-width: 100%;
-      max-height: 100%;
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
       display: block;
       object-fit: contain;
       object-position: center;
@@ -159,31 +157,6 @@
       font-size: 13px;
       line-height: 1.6;
     }
-    #promoBanner {
-      position: fixed;
-      left: 50%;
-      bottom: 14px;
-      transform: translateX(-50%);
-      z-index: 2;
-      display: none;
-      gap: 10px;
-      align-items: center;
-      max-width: min(920px, calc(100vw - 24px));
-      padding: 9px 14px;
-      border-radius: 999px;
-      background: rgba(7, 12, 22, .66);
-      border: 1px solid rgba(255, 255, 255, .1);
-      color: rgba(241, 245, 249, .86);
-      font-size: 13px;
-      white-space: nowrap;
-      pointer-events: none;
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
-    }
-    .promo-highlight {
-      color: #fde68a;
-      font-weight: 800;
-    }
     @media (max-width: 640px) {
       #status {
         padding: 20px;
@@ -229,15 +202,8 @@
       .guide-item {
         min-height: auto;
       }
-      #promoBanner {
-        width: calc(100vw - 24px);
-        justify-content: center;
-        white-space: normal;
-        border-radius: 18px;
-        text-align: center;
-      }
     }
-    /* 侧边 Dock 栏样式 */
+    /* 左侧 Dock 栏样式 */
     .dock-bar {
       position: fixed;
       left: 0;
@@ -249,7 +215,8 @@
       flex-direction: column;
       justify-content: space-between;
       align-items: center;
-      padding: 10px 4px;
+      gap: 10px;
+      padding: max(12px, env(safe-area-inset-top)) 4px max(12px, env(safe-area-inset-bottom)) max(4px, env(safe-area-inset-left));
       background: rgba(10, 16, 28, .76);
       border-right: 1px solid rgba(255, 255, 255, .12);
       box-shadow: 4px 0 24px rgba(0, 0, 0, .48);
@@ -273,6 +240,7 @@
       flex: 1;
       justify-content: center;
       overflow-y: auto;
+      overflow-x: hidden;
       scrollbar-width: none;
       -ms-overflow-style: none;
       padding: 6px 0;
@@ -282,6 +250,7 @@
     }
     .dock-item {
       position: relative;
+      flex-shrink: 0;
       width: 48px;
       height: 48px;
       border-radius: 14px;
@@ -313,7 +282,7 @@
       top: 50%;
       transform: translateY(-50%);
       width: 4px;
-      height: 16px;
+      height: 18px;
       border-radius: 99px;
       background: #38bdf8;
       box-shadow: 0 0 8px #38bdf8;
@@ -342,7 +311,7 @@
     }
     .dock-app-name {
       position: absolute;
-      left: 58px;
+      left: 60px;
       top: 50%;
       transform: translateY(-50%);
       background: rgba(15, 23, 42, .92);
@@ -364,28 +333,35 @@
       width: 22px;
       height: 22px;
     }
-    .dock-fps-box {
-      display: flex;
+    .dock-fps-toggle {
       flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      width: 48px;
-      padding: 4px 0;
-      border-radius: 10px;
-      background: rgba(0, 0, 0, .36);
-      border: 1px solid rgba(125, 255, 154, .18);
+      gap: 1px;
+      background: rgba(0, 0, 0, .42);
+      border-color: rgba(125, 255, 154, .24);
       color: #86efac;
       font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
     }
-    #dockFpsVal {
-      font-size: 13px;
-      font-weight: 800;
-      line-height: 1.1;
+    .dock-fps-toggle:hover,
+    .dock-fps-toggle:active {
+      background: rgba(134, 239, 172, .16);
+      border-color: rgba(134, 239, 172, .5);
     }
-    .dock-fps-label {
+    #dockFpsVal {
+      font-size: 15px;
+      font-weight: 800;
+      line-height: 1.05;
+    }
+    .dock-fps-sub {
+      display: flex;
+      align-items: center;
+      gap: 2px;
       font-size: 9px;
-      color: rgba(134, 239, 172, .75);
-      letter-spacing: .05em;
+      color: rgba(134, 239, 172, .82);
+      letter-spacing: .04em;
+    }
+    .dock-fps-sub svg {
+      width: 10px;
+      height: 10px;
     }
     /* 折叠后左下角悬浮展开按钮 */
     #dockExpandBtn {
@@ -428,16 +404,386 @@
       font-size: 16px;
       touch-action: manipulation;
     }
+    /* PiP 悬浮窗选择器 */
+    #pipPicker {
+      position: fixed;
+      left: 78px;
+      top: 16px;
+      z-index: 40;
+      display: none;
+      width: 240px;
+      max-height: calc(100vh - 32px);
+      overflow-y: auto;
+      padding: 12px;
+      border-radius: 16px;
+      background: rgba(15, 23, 42, .92);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(125, 211, 252, .22);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, .55);
+      color: #f8fafc;
+    }
+    #pipPicker.visible {
+      display: block;
+    }
+    .pip-picker-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: #7dd3fc;
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .pip-picker-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .pip-picker-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, .08);
+      background: rgba(30, 41, 59, .72);
+      color: #e2e8f0;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      text-align: left;
+    }
+    .pip-picker-item:hover {
+      background: rgba(56, 189, 248, .2);
+      border-color: rgba(56, 189, 248, .45);
+    }
+    .pip-picker-item.active {
+      background: rgba(56, 189, 248, .26);
+      border-color: #38bdf8;
+      color: #fff;
+    }
+    .pip-picker-item img {
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      object-fit: cover;
+    }
+    /* PiP 悬浮窗（GPU translate3d 零重排，高度自适应约 90% 视口且不溢出） */
+    #pipWindow {
+      position: fixed;
+      left: 0;
+      top: 0;
+      z-index: 35;
+      display: none;
+      max-width: calc(100vw - 24px);
+      max-height: calc(100vh - 16px);
+      border-radius: 16px;
+      overflow: hidden;
+      background: #020617;
+      border: 1.5px solid rgba(125, 211, 252, .38);
+      box-shadow: 0 16px 42px rgba(0, 0, 0, .68);
+      will-change: transform;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    #pipWindow.visible {
+      display: flex;
+      flex-direction: column;
+    }
+    #pipWindow.snapping {
+      transition: transform .22s cubic-bezier(.22, .61, .36, 1);
+    }
+    #pipHeader {
+      height: 38px;
+      padding: 0 8px 0 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      background: rgba(15, 23, 42, .94);
+      border-bottom: 1px solid rgba(255, 255, 255, .08);
+      cursor: grab;
+      touch-action: none;
+      flex-shrink: 0;
+    }
+    #pipHeader:active {
+      cursor: grabbing;
+    }
+    #pipTitle {
+      flex: 1;
+      min-width: 0;
+      font-size: 13px;
+      font-weight: 700;
+      color: #cbd5e1;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .pip-actions {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex-shrink: 0;
+    }
+    .pip-btn {
+      width: 28px;
+      height: 28px;
+      border: 0;
+      border-radius: 7px;
+      background: rgba(255, 255, 255, .1);
+      color: #e2e8f0;
+      font-size: 14px;
+      line-height: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      padding: 0;
+    }
+    .pip-btn:hover {
+      background: rgba(56, 189, 248, .3);
+      color: #fff;
+    }
+    .pip-btn.danger:hover {
+      background: rgba(239, 68, 68, .45);
+    }
+    #pipScreenWrap {
+      position: relative;
+      width: 100%;
+      background: #000;
+      overflow: hidden;
+    }
+    #pipScreen {
+      width: 100%;
+      height: 100%;
+      display: block;
+      object-fit: contain;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-user-drag: none;
+    }
+    #pipBubble {
+      position: fixed;
+      top: 50%;
+      z-index: 35;
+      display: none;
+      padding: 10px 14px;
+      border-radius: 999px;
+      border: 1px solid rgba(125, 211, 252, .45);
+      background: rgba(15, 23, 42, .88);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      color: #7dd3fc;
+      font-size: 13px;
+      font-weight: 700;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, .5);
+      cursor: pointer;
+      transform: translateY(-50%);
+    }
+    #pipBubble.visible {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    #appDrawerMask {
+      position: fixed;
+      inset: 0;
+      z-index: 44;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: rgba(10, 14, 24, 0.56);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      padding: 20px;
+    }
+    #appDrawerMask.visible {
+      display: flex;
+    }
+    #appDrawer {
+      width: min(760px, calc(100vw - 48px));
+      max-height: min(82vh, 680px);
+      display: flex;
+      flex-direction: column;
+      border-radius: 20px;
+      background: rgba(248, 249, 251, 0.96);
+      color: #16181D;
+      border: 1px solid rgba(16, 24, 40, 0.08);
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.45);
+      overflow: hidden;
+    }
+    .drawer-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 18px;
+      background: #FFFFFF;
+      border-bottom: 1px solid rgba(16, 24, 40, 0.08);
+    }
+    .drawer-tabs {
+      display: inline-flex;
+      gap: 6px;
+      background: #F0F2F5;
+      padding: 4px;
+      border-radius: 12px;
+    }
+    .drawer-tab {
+      border: 0;
+      border-radius: 9px;
+      padding: 7px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      background: transparent;
+      color: #68707E;
+      cursor: pointer;
+    }
+    .drawer-tab.active {
+      background: #FFFFFF;
+      color: #16181D;
+      box-shadow: 0 1px 3px rgba(16, 24, 40, 0.12);
+    }
+    .drawer-search-wrap {
+      padding: 10px 18px 8px;
+      background: #F5F6F8;
+      border-bottom: 1px solid rgba(16, 24, 40, 0.06);
+    }
+    #appDrawerSearch {
+      width: 100%;
+      box-sizing: border-box;
+      border: 1px solid rgba(16, 24, 40, 0.1);
+      border-radius: 11px;
+      padding: 9px 13px;
+      font-size: 14px;
+      background: #FFFFFF;
+      color: #16181D;
+      outline: none;
+    }
+    #appDrawerSearch:focus {
+      border-color: #2563EB;
+    }
+    #appDrawerBody {
+      flex: 1 1 auto;
+      overflow-y: auto;
+      padding: 14px 18px 18px;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
+      gap: 10px;
+      align-content: start;
+    }
+    #appDrawerBody.task-list {
+      grid-template-columns: 1fr;
+    }
+    .drawer-app-card {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 11px;
+      border-radius: 14px;
+      background: #FFFFFF;
+      border: 1px solid rgba(16, 24, 40, 0.08);
+      cursor: pointer;
+      transition: border-color 140ms ease, transform 140ms ease;
+    }
+    .drawer-app-card:hover {
+      border-color: #2563EB;
+      transform: translateY(-1px);
+    }
+    .drawer-app-top {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+    .drawer-app-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: 9px;
+      object-fit: cover;
+      background: #F0F2F5;
+      flex: 0 0 auto;
+    }
+    .drawer-app-name {
+      font-size: 13px;
+      font-weight: 600;
+      color: #16181D;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .drawer-app-actions {
+      display: flex;
+      gap: 6px;
+    }
+    .drawer-chip {
+      flex: 1 1 auto;
+      border: 1px solid rgba(16, 24, 40, 0.1);
+      border-radius: 8px;
+      padding: 5px 8px;
+      font-size: 12px;
+      font-weight: 600;
+      background: #F5F6F8;
+      color: #16181D;
+      cursor: pointer;
+    }
+    .drawer-chip.primary {
+      background: #2563EB;
+      border-color: #2563EB;
+      color: #FFFFFF;
+    }
+    .drawer-chip.danger {
+      background: rgba(224, 72, 77, 0.1);
+      border-color: rgba(224, 72, 77, 0.25);
+      color: #C9353B;
+    }
+    .drawer-task-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 11px 14px;
+      border-radius: 14px;
+      background: #FFFFFF;
+      border: 1px solid rgba(16, 24, 40, 0.08);
+    }
+    .drawer-task-meta {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+    .drawer-task-badge {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(34, 160, 107, 0.12);
+      color: #1B8256;
+    }
+    .drawer-empty {
+      grid-column: 1 / -1;
+      text-align: center;
+      color: #68707E;
+      padding: 36px 12px;
+      font-size: 14px;
+    }
   </style>
 </head>
 <body>
   <img id="screen" src="/stream" alt="特投屏车机浏览器画面">
-  <aside id="dockBar" class="dock-bar" aria-label="应用侧边栏">
+  <aside id="dockBar" class="dock-bar" aria-label="应用侧栏">
     <div class="dock-section dock-top">
-      <button id="dockToggleBtn" type="button" class="dock-item" title="折叠 Dock 栏">
-        <svg id="dockToggleIcon" class="dock-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-          <polyline points="15 18 9 12 15 6"/>
-        </svg>
+      <button id="dockToggleBtn" type="button" class="dock-item dock-fps-toggle" title="点击折叠 Dock 栏">
+        <span id="dockFpsVal">--</span>
+        <span class="dock-fps-sub">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="15 18 9 12 15 6"/>
+          </svg>
+          FPS
+        </span>
         <span class="dock-app-name">折叠 Dock</span>
       </button>
       <button id="dockFullscreenBtn" type="button" class="dock-item" title="进入全屏">
@@ -455,14 +801,24 @@
         </svg>
         <span id="dockFullscreenLabel" class="dock-app-name">进入全屏</span>
       </button>
-      <div id="dockFpsBox" class="dock-fps-box" title="画面帧率">
-        <span id="dockFpsVal">--</span>
-        <span class="dock-fps-label">FPS</span>
-      </div>
+      <button id="dockPipBtn" type="button" class="dock-item" title="画中画悬浮窗">
+        <svg class="dock-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="2" y="3" width="20" height="18" rx="2.5"/>
+          <rect x="12" y="10" width="7" height="8" rx="1.2" fill="currentColor" fill-opacity="0.28"/>
+        </svg>
+        <span class="dock-app-name">悬浮小窗</span>
+      </button>
+      <button id="dockTasksBtn" type="button" class="dock-item" title="后台任务管理">
+        <svg class="dock-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="4" y="4" width="12" height="12" rx="2"/>
+          <path d="M9 20h9a2 2 0 0 0 2-2V9"/>
+        </svg>
+        <span class="dock-app-name">后台任务</span>
+      </button>
     </div>
 
     <div id="dockApps" class="dock-section dock-apps">
-      <!-- 动态渲染自定义应用与 CarPlay 入口 -->
+      <!-- 动态渲染自定义应用入口 -->
     </div>
   </aside>
   <button id="dockExpandBtn" type="button" title="展开应用 Dock 栏">
@@ -470,20 +826,59 @@
       <polyline points="9 18 15 12 9 6"/>
     </svg>
   </button>
+  <div id="pipPicker" role="dialog" aria-label="选择悬浮窗应用">
+    <div class="pip-picker-title">
+      <span>悬浮小窗应用</span>
+      <button id="pipPickerCloseBtn" type="button" class="pip-btn" title="关闭菜单">✕</button>
+    </div>
+    <div id="pipPickerList" class="pip-picker-list"></div>
+  </div>
+  <section id="pipWindow" aria-label="悬浮小窗">
+    <header id="pipHeader">
+      <span id="pipTitle">悬浮小窗</span>
+      <div class="pip-actions">
+        <button id="pipSwapScreenBtn" type="button" class="pip-btn" title="主副屏互换">⇅</button>
+        <button id="pipRotateBtn" type="button" class="pip-btn" title="横竖屏切换">⟳</button>
+        <button id="pipSwapBtn" type="button" class="pip-btn" title="左右换边">⇄</button>
+        <button id="pipBackBtn" type="button" class="pip-btn" title="小窗返回">↩</button>
+        <button id="pipMinBtn" type="button" class="pip-btn" title="折叠省电">—</button>
+        <button id="pipCloseBtn" type="button" class="pip-btn danger" title="关闭小窗">✕</button>
+      </div>
+    </header>
+    <div id="pipScreenWrap">
+      <img id="pipScreen" alt="悬浮小窗画面">
+    </div>
+  </section>
+  <button id="pipBubble" type="button" title="展开悬浮小窗">▣ 小窗</button>
+  <div id="appDrawerMask" role="dialog" aria-modal="true" aria-label="后台任务管理">
+    <div id="appDrawer">
+      <div class="drawer-header">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <strong style="font-size:15px;color:#16181D;">后台任务管理</strong>
+          <span id="taskCountBadge" class="drawer-task-badge">0 个应用</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <button id="taskClearBgBtn" type="button" class="drawer-chip danger" style="flex:0 0 auto;">清理后台</button>
+          <button id="appDrawerCloseBtn" type="button" class="pip-btn" title="关闭">✕</button>
+        </div>
+      </div>
+      <div id="appDrawerBody" class="task-list"></div>
+    </div>
+  </div>
   <button id="sound" type="button">开启声音</button>
   <section id="status" aria-live="polite">
-    <div class="brand"><span class="brand-dot"></span>特投屏 · 多模式车机投屏</div>
+    <div class="brand"><span class="brand-dot"></span>特投屏 · 极简车机投屏</div>
     <h1 id="statusTitle">特投屏</h1>
-    <p id="statusSubtitle">支持车机地图和指定 App，可在车机浏览器中查看与触摸控制。</p>
+    <p id="statusSubtitle">支持车机地图、全部手机 App 与悬浮小窗，可在车机浏览器中查看与触摸控制。</p>
     <div id="statusReason">正在连接手机投屏服务...</div>
     <div id="featureGrid" class="feature-grid" aria-hidden="true">
       <div class="feature">
-        <strong>原生 CarPlay</strong>
-        <span>支持 USB MFi/BAA 认证、iAP2 与有线/无线 CarPlay 会话。</span>
+        <strong>全应用与小窗</strong>
+        <span>主屏导航与悬浮小窗双屏并行，支持一键切换与彻底关闭后台任务。</span>
       </div>
       <div class="feature">
         <strong>浏览器反控</strong>
-        <span>车机触控实时回传，直接操作 CarPlay、地图和指定手机 App。</span>
+        <span>车机触控实时回传，直接操作高德地图与任意手机 App。</span>
       </div>
       <div class="feature">
         <strong>全尺寸自适应</strong>
@@ -491,7 +886,7 @@
       </div>
       <div class="feature">
         <strong>Tesla 固定地址</strong>
-        <span>支持 99.99.99.99 固定入口，也支持普通车机局域网访问。</span>
+        <span>支持 6.6.6.6 固定入口，也支持普通车机局域网访问。</span>
       </div>
       <div class="feature">
         <strong>无线连接</strong>
@@ -505,7 +900,7 @@
     <div id="guideGrid" class="guide-grid" aria-hidden="true">
       <div class="guide-item">
         <strong>手机端选择模式</strong>
-        <span>完成 Stellar / Shizuku 授权，再启动应用投屏。</span>
+        <span>完成内置无线调试激活，再启动应用投屏。</span>
       </div>
       <div class="guide-item">
         <strong>车机浏览器访问</strong>
@@ -513,11 +908,10 @@
       </div>
     </div>
     <p class="status-tip">
-      <span id="statusTip">如果长时间停留在此页，请确认手机端投屏仍在运行、Stellar / Shizuku 已授权，并检查当前连接模式的网络是否可用。</span>
+      <span id="statusTip">如果长时间停留在此页，请确认手机端投屏仍在运行、内置虚拟屏服务已激活，并检查当前连接模式的网络是否可用。</span>
       <br>软件地址：<span class="repo">https://github.com/jixiexiaoge/Map2Tesla</span>
     </p>
   </section>
-  <div id="promoBanner">特投屏5.0 · <span class="promo-highlight">本软件永久免费，所有功能不限时</span> · 本地网络传输</div>
   <script>
     const screen = document.getElementById('screen');
     const status = document.getElementById('status');
@@ -525,7 +919,6 @@
     const sound = document.getElementById('sound');
     const statusTitle = document.getElementById('statusTitle');
     const statusSubtitle = document.getElementById('statusSubtitle');
-    const promoBanner = document.getElementById('promoBanner');
     const dockBar = document.getElementById('dockBar');
     const dockFpsVal = document.getElementById('dockFpsVal');
     const dockToggleBtn = document.getElementById('dockToggleBtn');
@@ -534,13 +927,53 @@
     const dockFullscreenEnterIcon = document.getElementById('dockFullscreenEnterIcon');
     const dockFullscreenExitIcon = document.getElementById('dockFullscreenExitIcon');
     const dockFullscreenLabel = document.getElementById('dockFullscreenLabel');
+    const dockPipBtn = document.getElementById('dockPipBtn');
+    const pipPicker = document.getElementById('pipPicker');
+    const pipPickerList = document.getElementById('pipPickerList');
+    const pipPickerCloseBtn = document.getElementById('pipPickerCloseBtn');
+    const pipWindow = document.getElementById('pipWindow');
+    const pipHeader = document.getElementById('pipHeader');
+    const pipTitle = document.getElementById('pipTitle');
+    const pipScreenWrap = document.getElementById('pipScreenWrap');
+    const pipScreen = document.getElementById('pipScreen');
+    const pipSwapScreenBtn = document.getElementById('pipSwapScreenBtn');
+    const pipRotateBtn = document.getElementById('pipRotateBtn');
+    const pipSwapBtn = document.getElementById('pipSwapBtn');
+    const pipBackBtn = document.getElementById('pipBackBtn');
+    const pipMinBtn = document.getElementById('pipMinBtn');
+    const pipCloseBtn = document.getElementById('pipCloseBtn');
+    const pipBubble = document.getElementById('pipBubble');
     let dockCollapsed = false;
     let lastRenderedAppsKey = '';
+    let latestApps = [];
+    let latestMainPackage = '';
     const pointerIds = new Map();
     const lastMoveAt = new Map();
+    const pipPointerIds = new Map();
+    const pipLastMoveAt = new Map();
     let lastPointerDownAt = -Infinity;
-    const PLAYER_REVISION = '20261025-1';
-    const CARPLAY_HOST_ACTIVITY = 'com.shilapi.xcertplay.CarPlayHostActivity';
+    let pipLastPointerDownAt = -Infinity;
+    let pipActive = false;
+    let pipMinimized = false;
+    let pipDisplayId = -1;
+    let pipPackage = '';
+    let pipWidth = 432;
+    let pipHeight = 768;
+    let pipLandscape = false;
+    let pipSide = localStorage.getItem('np_pip_side') === 'left' ? 'left' : 'right';
+    let pipYRatio = Number(localStorage.getItem('np_pip_y_ratio'));
+    if (!Number.isFinite(pipYRatio) || pipYRatio < 0 || pipYRatio > 1) pipYRatio = 0.5;
+    let pipPosX = 0;
+    let pipPosY = 24;
+    let pipDragging = false;
+    const dockTasksBtn = document.getElementById('dockTasksBtn');
+    const appDrawerMask = document.getElementById('appDrawerMask');
+    const appDrawerCloseBtn = document.getElementById('appDrawerCloseBtn');
+    const taskCountBadge = document.getElementById('taskCountBadge');
+    const taskClearBgBtn = document.getElementById('taskClearBgBtn');
+    const appDrawerBody = document.getElementById('appDrawerBody');
+    let recentPackages = [];
+    const PLAYER_REVISION = '20261219-2';
     let control = null;
     let heartbeatTimer = null;
     let retryTimer = null;
@@ -548,8 +981,8 @@
     let retryRemaining = 0;
     let retryReloadStream = false;
     let reconnecting = false;
-    let outputWidth = 1180;
-    let outputHeight = 920;
+    let outputWidth = 1168;
+    let outputHeight = 912;
     let viewportTimer = null;
     let interactive = true;
     let lastDisplayId = -1;
@@ -585,10 +1018,6 @@
       retryReloadStream = false;
       reconnecting = false;
       hideStatus();
-    }
-
-    function updatePromoVisibility(streamRunning) {
-      promoBanner.style.display = streamRunning ? 'flex' : 'none';
     }
 
     screen.addEventListener('load', () => {
@@ -725,21 +1154,16 @@
     }
 
     function updateModePresentation(health) {
-      const carPlay = health.currentActivity === CARPLAY_HOST_ACTIVITY;
       const airPlay = health.interactive === false;
-      document.body.classList.toggle('carplay', carPlay);
-      statusTitle.textContent = airPlay ? 'AirPlay 接收已就绪' : carPlay ? 'CarPlay 正在准备' : '特投屏';
+      statusTitle.textContent = airPlay ? '镜像接收已就绪' : '特投屏';
       statusSubtitle.textContent = airPlay
-        ? '在 iPhone、iPad 或 Mac 的「屏幕镜像」中选择「' +
-          (health.receiverName || '特投屏 AirPlay') + '」，连接后画面会自动显示，无需再次点击投屏。'
-        : carPlay
-        ? 'USB 认证、蓝牙和网络准备完成后，CarPlay 画面与设置会自动显示，并支持车机浏览器触控。'
-        : '支持车机地图、指定 App 与 CarPlay，可在车机浏览器中查看和触摸控制。';
+        ? '连接后画面会自动显示，无需再次点击投屏。'
+        : '支持车机地图、全部手机 App 与悬浮小窗，可在车机浏览器中查看和触摸控制。';
       document.getElementById('featureGrid').style.display = airPlay ? 'none' : '';
       document.getElementById('guideGrid').style.display = airPlay ? 'none' : '';
       document.getElementById('statusTip').textContent = airPlay
-        ? '发送设备与手机需在同一网络。断开后此页面会等待重新连接。AirPlay 为单向镜像，不支持反控发送设备。'
-        : '请确认手机投屏仍在运行、Stellar / Shizuku 已授权，并检查当前连接模式的网络。';
+        ? '发送设备与手机需在同一网络。断开后此页面会等待重新连接。'
+        : '请确认手机投屏仍在运行、内置虚拟屏服务已激活，并检查当前连接模式的网络。';
     }
 
     function scheduleRetry(reason, shouldReloadStream) {
@@ -883,6 +1307,7 @@
         dockCollapsed = false;
         dockBar.classList.remove('collapsed');
         dockExpandBtn.classList.remove('visible');
+        positionPipWindow(true);
       });
     }
 
@@ -895,8 +1320,384 @@
         if (dockExpandBtn) {
           dockExpandBtn.classList.add('visible');
         }
+        positionPipWindow(true);
       });
     }
+
+    // ===== PiP 悬浮窗逻辑（GPU translate3d 零重排 + 左右磁吸 + 折叠暂停编码）=====
+    [pipPicker, pipWindow, pipBubble].forEach(el => {
+      if (!el) return;
+      ['pointerdown', 'pointermove', 'pointerup', 'click', 'touchstart', 'touchend'].forEach(evtName => {
+        el.addEventListener(evtName, event => event.stopPropagation());
+      });
+    });
+
+    function pipLeftMargin() {
+      return dockCollapsed ? 14 : 84;
+    }
+
+    function applyPipTransform(x, y, animate) {
+      pipPosX = x;
+      pipPosY = y;
+      pipWindow.classList.toggle('snapping', Boolean(animate));
+      pipWindow.style.transform = 'translate3d(' + Math.round(x) + 'px, ' + Math.round(y) + 'px, 0)';
+    }
+
+    function positionPipWindow(animate) {
+      if (!pipWindow || !pipScreenWrap) return;
+      const vp = viewportSize();
+      const headerH = 38;
+      const verticalPad = 12;
+      const minX = pipLeftMargin();
+      const ratio = (pipWidth > 0 && pipHeight > 0) ? (pipWidth / pipHeight) : (432 / 768);
+      const isLandscape = pipLandscape || ratio > 1;
+      const availW = Math.max(200, vp.width - minX - 16);
+      let w;
+      let contentH;
+      if (isLandscape) {
+        const maxWinW = Math.max(240, Math.min(Math.round(vp.width * 0.56), availW));
+        const maxWinH = Math.max(200, Math.min(Math.round(vp.height * 0.58), vp.height - verticalPad * 2));
+        w = maxWinW;
+        contentH = Math.max(150, Math.round(w / ratio));
+        if (contentH + headerH > maxWinH) {
+          contentH = Math.max(150, maxWinH - headerH);
+          w = Math.min(maxWinW, Math.round(contentH * ratio));
+        }
+      } else {
+        const maxWinH = Math.max(240, Math.min(Math.round(vp.height * 0.90), vp.height - verticalPad * 2));
+        contentH = Math.max(180, maxWinH - headerH);
+        w = Math.round(contentH * ratio);
+        if (w > availW) {
+          w = availW;
+          contentH = Math.max(180, Math.round(w / ratio));
+        }
+      }
+      const h = contentH + headerH;
+      pipWindow.style.width = w + 'px';
+      pipScreenWrap.style.height = contentH + 'px';
+
+      const maxX = Math.max(minX, vp.width - w - 14);
+      const targetX = pipSide === 'left' ? minX : maxX;
+      const maxY = Math.max(verticalPad, vp.height - h - verticalPad);
+      const targetY = Math.max(verticalPad, Math.min(maxY, verticalPad + (maxY - verticalPad) * pipYRatio));
+      applyPipTransform(targetX, targetY, animate);
+      if (pipBubble) {
+        if (pipSide === 'left') {
+          pipBubble.style.left = minX + 'px';
+          pipBubble.style.right = 'auto';
+        } else {
+          pipBubble.style.right = '14px';
+          pipBubble.style.left = 'auto';
+        }
+      }
+    }
+
+    function connectPipStream(forceReload) {
+      if (!pipScreen || !pipActive || pipMinimized) return;
+      if (!forceReload && pipScreen.dataset.connected === '1') return;
+      pipScreen.dataset.connected = '1';
+      pipScreen.src = '/stream2?t=' + Date.now();
+    }
+
+    function disconnectPipStream() {
+      if (!pipScreen) return;
+      pipScreen.dataset.connected = '0';
+      pipScreen.removeAttribute('src');
+      pipScreen.src = '';
+    }
+
+    function resolvePipAppTitle(pkg) {
+      const found = latestApps.find(a => a.packageName === pkg);
+      return found ? found.displayName : (pkg || '悬浮小窗');
+    }
+
+    function renderPipUi() {
+      if (!pipWindow || !pipBubble) return;
+      if (dockPipBtn) {
+        dockPipBtn.classList.toggle('active', pipActive);
+      }
+      if (!pipActive || !interactive) {
+        pipWindow.classList.remove('visible');
+        pipBubble.classList.remove('visible');
+        disconnectPipStream();
+        return;
+      }
+      pipTitle.textContent = resolvePipAppTitle(pipPackage);
+      if (pipMinimized) {
+        pipWindow.classList.remove('visible');
+        pipBubble.textContent = '▣ ' + resolvePipAppTitle(pipPackage);
+        pipBubble.classList.add('visible');
+        disconnectPipStream();
+        positionPipWindow(false);
+      } else {
+        pipBubble.classList.remove('visible');
+        pipWindow.classList.add('visible');
+        connectPipStream(false);
+        requestAnimationFrame(() => positionPipWindow(false));
+      }
+    }
+
+    function renderPipPicker() {
+      if (!pipPickerList) return;
+      pipPickerList.replaceChildren();
+      const candidates = latestApps.filter(app =>
+        app.installed &&
+        !app.packageName.startsWith('custom.placeholder.') &&
+        app.packageName !== latestMainPackage
+      );
+      if (pipActive) {
+        const closeItem = document.createElement('button');
+        closeItem.type = 'button';
+        closeItem.className = 'pip-picker-item';
+        closeItem.textContent = '✕ 关闭当前悬浮小窗';
+        closeItem.addEventListener('click', () => {
+          closePipWindow();
+          pipPicker.classList.remove('visible');
+        });
+        pipPickerList.append(closeItem);
+      }
+      if (!candidates.length) {
+        const empty = document.createElement('div');
+        empty.style.cssText = 'font-size:12px;color:#94a3b8;padding:8px 4px;';
+        empty.textContent = '暂无可用副屏应用（可在手机端添加抖音、B站等）';
+        pipPickerList.append(empty);
+        return;
+      }
+      candidates.forEach(app => {
+        const item = document.createElement('button');
+        item.type = 'button';
+        item.className = 'pip-picker-item' + (app.packageName === pipPackage ? ' active' : '');
+        const icon = document.createElement('img');
+        icon.alt = '';
+        icon.src = '/app-icon?package=' + encodeURIComponent(app.packageName);
+        icon.addEventListener('error', () => icon.remove());
+        const label = document.createElement('span');
+        label.textContent = app.displayName;
+        item.append(icon, label);
+        item.addEventListener('click', () => {
+          if (control && control.readyState === WebSocket.OPEN) {
+            pipMinimized = false;
+            control.send(JSON.stringify({
+              type: 'openPip',
+              packageName: app.packageName,
+              activityClassName: app.activityClassName || ''
+            }));
+          }
+          pipPicker.classList.remove('visible');
+        });
+        pipPickerList.append(item);
+      });
+    }
+
+    function closePipWindow() {
+      if (control && control.readyState === WebSocket.OPEN) {
+        control.send(JSON.stringify({ type: 'closePip' }));
+      }
+      pipActive = false;
+      pipMinimized = false;
+      pipDisplayId = -1;
+      pipPackage = '';
+      renderPipUi();
+    }
+
+    if (dockPipBtn) {
+      dockPipBtn.addEventListener('click', event => {
+        event.preventDefault();
+        event.stopPropagation();
+        if (pipPicker.classList.contains('visible')) {
+          pipPicker.classList.remove('visible');
+        } else {
+          renderPipPicker();
+          pipPicker.classList.add('visible');
+        }
+      });
+    }
+    if (pipPickerCloseBtn) {
+      pipPickerCloseBtn.addEventListener('click', () => pipPicker.classList.remove('visible'));
+    }
+    if (pipSwapScreenBtn) {
+      pipSwapScreenBtn.addEventListener('click', () => {
+        if (control && control.readyState === WebSocket.OPEN) {
+          control.send(JSON.stringify({ type: 'swapPip' }));
+          setTimeout(updateStats, 450);
+        }
+      });
+    }
+    if (pipRotateBtn) {
+      pipRotateBtn.addEventListener('click', () => {
+        if (control && control.readyState === WebSocket.OPEN) {
+          control.send(JSON.stringify({ type: 'togglePipOrientation' }));
+          setTimeout(updateStats, 450);
+        }
+      });
+    }
+    if (pipSwapBtn) {
+      pipSwapBtn.addEventListener('click', () => {
+        pipSide = pipSide === 'left' ? 'right' : 'left';
+        localStorage.setItem('np_pip_side', pipSide);
+        positionPipWindow(true);
+      });
+    }
+    if (pipBackBtn) {
+      pipBackBtn.addEventListener('click', () => {
+        if (control && control.readyState === WebSocket.OPEN) {
+          control.send(JSON.stringify({ type: 'key', keyCode: 4, target: 'pip' }));
+        }
+      });
+    }
+    if (pipMinBtn) {
+      pipMinBtn.addEventListener('click', () => {
+        pipMinimized = true;
+        renderPipUi();
+      });
+    }
+    if (pipBubble) {
+      pipBubble.addEventListener('click', () => {
+        pipMinimized = false;
+        renderPipUi();
+      });
+    }
+    if (pipCloseBtn) {
+      pipCloseBtn.addEventListener('click', closePipWindow);
+    }
+
+    // 顶部手柄拖拽（GPU translate3d，松手自动吸附左侧或右侧）
+    if (pipHeader) {
+      let dragStartX = 0;
+      let dragStartY = 0;
+      let originX = 0;
+      let originY = 0;
+      let activeDragPointer = null;
+
+      pipHeader.addEventListener('pointerdown', event => {
+        if (event.target.closest('button')) return;
+        event.preventDefault();
+        pipDragging = true;
+        activeDragPointer = event.pointerId;
+        dragStartX = event.clientX;
+        dragStartY = event.clientY;
+        originX = pipPosX;
+        originY = pipPosY;
+        pipWindow.classList.remove('snapping');
+        if (typeof pipHeader.setPointerCapture === 'function') {
+          try { pipHeader.setPointerCapture(event.pointerId); } catch (_) {}
+        }
+      });
+
+      pipHeader.addEventListener('pointermove', event => {
+        if (!pipDragging || event.pointerId !== activeDragPointer) return;
+        event.preventDefault();
+        const vp = viewportSize();
+        const rect = pipWindow.getBoundingClientRect();
+        const nextX = Math.max(8, Math.min(vp.width - rect.width - 8, originX + (event.clientX - dragStartX)));
+        const nextY = Math.max(8, Math.min(vp.height - rect.height - 8, originY + (event.clientY - dragStartY)));
+        applyPipTransform(nextX, nextY, false);
+      });
+
+      const finishDrag = event => {
+        if (!pipDragging || event.pointerId !== activeDragPointer) return;
+        pipDragging = false;
+        activeDragPointer = null;
+        const vp = viewportSize();
+        const rect = pipWindow.getBoundingClientRect();
+        const centerX = pipPosX + rect.width / 2;
+        pipSide = centerX < vp.width / 2 ? 'left' : 'right';
+        const maxY = Math.max(12, vp.height - rect.height - 12);
+        pipYRatio = maxY > 12 ? Math.max(0, Math.min(1, (pipPosY - 12) / (maxY - 12))) : 0.5;
+        localStorage.setItem('np_pip_side', pipSide);
+        localStorage.setItem('np_pip_y_ratio', String(pipYRatio));
+        positionPipWindow(true);
+      };
+      pipHeader.addEventListener('pointerup', finishDrag);
+      pipHeader.addEventListener('pointercancel', finishDrag);
+    }
+
+    // 悬浮窗内容区独立触控（target: 'pip'）
+    function allocatePipPointerId(browserId) {
+      if (pipPointerIds.has(browserId)) return pipPointerIds.get(browserId);
+      const used = new Set(pipPointerIds.values());
+      const id = used.has(0) ? (used.has(1) ? null : 1) : 0;
+      if (id !== null) pipPointerIds.set(browserId, id);
+      return id;
+    }
+
+    function normalizedPipPoint(event) {
+      const rect = pipScreen.getBoundingClientRect();
+      const scale = Math.min(rect.width / pipWidth, rect.height / pipHeight);
+      const width = pipWidth * scale;
+      const height = pipHeight * scale;
+      const left = rect.left + (rect.width - width) / 2;
+      const top = rect.top + (rect.height - height) / 2;
+      return {
+        x: Math.max(0, Math.min(1, (event.clientX - left) / width)),
+        y: Math.max(0, Math.min(1, (event.clientY - top) / height))
+      };
+    }
+
+    function sendPipPointer(event, action) {
+      if (!pipActive || pipMinimized) return;
+      if (!control || control.readyState !== WebSocket.OPEN) return;
+      const pointerId = action === 0
+        ? allocatePipPointerId(event.pointerId)
+        : pipPointerIds.get(event.pointerId);
+      if (pointerId === undefined || pointerId === null) return;
+      const point = normalizedPipPoint(event);
+      control.send(JSON.stringify({
+        type: 'pointer',
+        target: 'pip',
+        action,
+        pointerId,
+        x: point.x,
+        y: point.y
+      }));
+      if (action === 1 || action === 3) {
+        pipPointerIds.delete(event.pointerId);
+        pipLastMoveAt.delete(event.pointerId);
+      }
+    }
+
+    if (pipScreen) {
+      pipScreen.addEventListener('pointerdown', event => {
+        event.preventDefault();
+        event.stopPropagation();
+        pipLastPointerDownAt = performance.now();
+        if (typeof pipScreen.setPointerCapture === 'function') {
+          try { pipScreen.setPointerCapture(event.pointerId); } catch (_) {}
+        }
+        sendPipPointer(event, 0);
+      });
+      pipScreen.addEventListener('pointermove', event => {
+        if (!pipPointerIds.has(event.pointerId)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const now = performance.now();
+        if (now - (pipLastMoveAt.get(event.pointerId) || 0) < 16) return;
+        pipLastMoveAt.set(event.pointerId, now);
+        sendPipPointer(event, 2);
+      });
+      pipScreen.addEventListener('pointerup', event => {
+        event.preventDefault();
+        event.stopPropagation();
+        pipLastPointerDownAt = performance.now();
+        sendPipPointer(event, 1);
+      });
+      pipScreen.addEventListener('pointercancel', event => {
+        event.stopPropagation();
+        pipLastPointerDownAt = performance.now();
+        sendPipPointer(event, 3);
+      });
+      pipScreen.addEventListener('click', event => {
+        if (performance.now() - pipLastPointerDownAt < 1200) return;
+        event.preventDefault();
+        event.stopPropagation();
+        sendPipPointer(event, 0);
+        sendPipPointer(event, 1);
+      });
+    }
+
+    window.addEventListener('resize', () => {
+      if (pipActive && !pipDragging) positionPipWindow(false);
+    });
 
     function isDocumentFullscreen() {
       return Boolean(document.fullscreenElement || document.webkitFullscreenElement);
@@ -1200,12 +2001,44 @@
           Number(health.frameAgeMs) < 10_000;
         screen.style.visibility = !interactive && !streamHealthy ? 'hidden' : 'visible';
         updateAudio(health);
-        updatePromoVisibility(health.running && Number(health.fps) > 0);
         if (dockFpsVal) {
           dockFpsVal.textContent = Number(health.fps) > 0 ? Number(health.fps).toFixed(0) : '--';
         }
         if (health.apps) {
+          latestApps = health.apps;
+          latestMainPackage = health.currentPackage || '';
           renderDockApps(health.apps, health.currentPackage);
+          if (pipPicker && pipPicker.classList.contains('visible')) {
+            renderPipPicker();
+          }
+        }
+        if (Array.isArray(health.recentPackages)) {
+          recentPackages = health.recentPackages;
+          if (appDrawerMask && appDrawerMask.classList.contains('visible')) {
+            renderTaskManager();
+          }
+        }
+        const nextPipId = Number(health.pipDisplayId);
+        const nextPipActive = Number.isFinite(nextPipId) && nextPipId > 0 && Boolean(health.pipPackage);
+        const nextPipLandscape = Boolean(health.pipLandscape);
+        const pipSizeChanged = (health.pipWidth > 0 && Number(health.pipWidth) !== pipWidth) ||
+          (health.pipHeight > 0 && Number(health.pipHeight) !== pipHeight) ||
+          nextPipLandscape !== pipLandscape;
+        if (health.pipWidth > 0 && health.pipHeight > 0) {
+          pipWidth = Number(health.pipWidth);
+          pipHeight = Number(health.pipHeight);
+        }
+        pipLandscape = nextPipLandscape;
+        const pipDisplayChanged = nextPipActive !== pipActive ||
+          (nextPipActive && (nextPipId !== pipDisplayId || health.pipPackage !== pipPackage || pipSizeChanged));
+        pipActive = nextPipActive;
+        pipDisplayId = nextPipActive ? nextPipId : -1;
+        pipPackage = nextPipActive ? String(health.pipPackage) : '';
+        if (pipDisplayChanged) {
+          renderPipUi();
+          if (pipActive && !pipMinimized) {
+            connectPipStream(true);
+          }
         }
         if (health.running &&
             (!control || control.readyState === WebSocket.CLOSED)) {
@@ -1227,13 +2060,150 @@
       } catch (error) {
         streamHealthy = false;
         if (dockFpsVal) dockFpsVal.textContent = '--';
-        updatePromoVisibility(false);
         scheduleRetry('无法连接手机投屏服务', true);
       }
     }
 
     connectControl();
     updateStats();
+    function sendControl(payload) {
+      if (control && control.readyState === WebSocket.OPEN) {
+        control.send(JSON.stringify(payload));
+      }
+    }
+
+    function resolveAppLabel(pkg) {
+      const fromDock = (latestApps || []).find((a) => a.packageName === pkg);
+      if (fromDock && fromDock.displayName) return fromDock.displayName;
+      return pkg;
+    }
+
+    function openTaskManager() {
+      if (!appDrawerMask) return;
+      appDrawerMask.classList.add('visible');
+      renderTaskManager();
+    }
+
+    function closeTaskManager() {
+      if (!appDrawerMask) return;
+      appDrawerMask.classList.remove('visible');
+    }
+
+    function renderTaskManager() {
+      if (!appDrawerBody) return;
+      appDrawerBody.innerHTML = '';
+      appDrawerBody.classList.add('task-list');
+      const list = recentPackages.slice();
+      if (latestMainPackage && !list.includes(latestMainPackage)) list.unshift(latestMainPackage);
+      if (pipPackage && !list.includes(pipPackage)) list.push(pipPackage);
+      if (taskCountBadge) {
+        taskCountBadge.textContent = list.length + ' 个应用';
+      }
+      if (taskClearBgBtn) {
+        const bgCount = list.filter((p) => p !== latestMainPackage && p !== pipPackage).length;
+        taskClearBgBtn.style.display = bgCount > 0 ? '' : 'none';
+      }
+      if (!list.length) {
+        const empty = document.createElement('div');
+        empty.className = 'drawer-empty';
+        empty.textContent = '当前没有运行中的投屏应用';
+        appDrawerBody.appendChild(empty);
+        return;
+      }
+      list.forEach((pkg) => {
+        const row = document.createElement('div');
+        row.className = 'drawer-task-row';
+        const meta = document.createElement('div');
+        meta.className = 'drawer-task-meta';
+        const icon = document.createElement('img');
+        icon.className = 'drawer-app-icon';
+        icon.src = '/app-icon?package=' + encodeURIComponent(pkg);
+        icon.alt = pkg;
+        const label = document.createElement('div');
+        label.className = 'drawer-app-name';
+        label.textContent = resolveAppLabel(pkg);
+        meta.appendChild(icon);
+        meta.appendChild(label);
+        const badge = document.createElement('span');
+        badge.className = 'drawer-task-badge';
+        if (pkg === latestMainPackage) {
+          badge.textContent = '主屏';
+        } else if (pkg === pipPackage) {
+          badge.textContent = '小窗';
+        } else {
+          badge.textContent = '后台';
+          badge.style.background = 'rgba(104, 112, 126, 0.12)';
+          badge.style.color = '#68707E';
+        }
+        meta.appendChild(badge);
+
+        const actions = document.createElement('div');
+        actions.className = 'drawer-app-actions';
+        if (pkg !== latestMainPackage) {
+          const switchBtn = document.createElement('button');
+          switchBtn.type = 'button';
+          switchBtn.className = 'drawer-chip primary';
+          switchBtn.textContent = '切到前台';
+          switchBtn.addEventListener('click', () => {
+            sendControl({ type: 'launchApp', packageName: pkg });
+            closeTaskManager();
+          });
+          actions.appendChild(switchBtn);
+        }
+        if (pkg !== pipPackage && pkg !== latestMainPackage) {
+          const pipBtn = document.createElement('button');
+          pipBtn.type = 'button';
+          pipBtn.className = 'drawer-chip';
+          pipBtn.textContent = '小窗';
+          pipBtn.addEventListener('click', () => {
+            sendControl({ type: 'openPip', packageName: pkg });
+            closeTaskManager();
+          });
+          actions.appendChild(pipBtn);
+        }
+        const stopBtn = document.createElement('button');
+        stopBtn.type = 'button';
+        stopBtn.className = 'drawer-chip danger';
+        stopBtn.textContent = '✕ 结束';
+        stopBtn.addEventListener('click', () => {
+          sendControl({ type: 'forceStopApp', packageName: pkg });
+          recentPackages = recentPackages.filter((p) => p !== pkg);
+          renderTaskManager();
+        });
+        actions.appendChild(stopBtn);
+        row.appendChild(meta);
+        row.appendChild(actions);
+        appDrawerBody.appendChild(row);
+      });
+    }
+
+    if (dockTasksBtn) {
+      dockTasksBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        openTaskManager();
+      });
+    }
+    if (appDrawerCloseBtn) {
+      appDrawerCloseBtn.addEventListener('click', closeTaskManager);
+    }
+    if (taskClearBgBtn) {
+      taskClearBgBtn.addEventListener('click', () => {
+        const bgPackages = recentPackages.filter((p) => p !== latestMainPackage && p !== pipPackage);
+        bgPackages.forEach((pkg) => sendControl({ type: 'forceStopApp', packageName: pkg }));
+        recentPackages = recentPackages.filter((p) => p === latestMainPackage || p === pipPackage);
+        closeTaskManager();
+      });
+    }
+    if (appDrawerMask) {
+      ['pointerdown', 'pointermove', 'pointerup', 'click', 'touchstart', 'touchend'].forEach((evtName) => {
+        appDrawerMask.addEventListener(evtName, (e) => e.stopPropagation());
+      });
+      appDrawerMask.addEventListener('click', (e) => {
+        if (e.target === appDrawerMask) closeTaskManager();
+      });
+    }
+
     setInterval(updateStats, 1000);
     setInterval(reportViewport, 5000);
   </script>

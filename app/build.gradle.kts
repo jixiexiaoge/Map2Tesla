@@ -57,8 +57,9 @@ android {
         applicationId = "com.jixiexiaoge.map2tesla"
         minSdk = 29
         targetSdk = 35
-        versionCode = 26102501
-        versionName = "5.0.2"
+        versionCode = 26121901
+        versionName = "7.0"
+        resourceConfigurations += listOf("zh", "en")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -91,12 +92,16 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
-            isShrinkResources = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             isDebuggable = false
             isJniDebuggable = false
             isPseudoLocalesEnabled = false
             isCrunchPngs = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
             signingConfig = signingConfigs.getByName("release")
         }
         debug {
@@ -158,6 +163,9 @@ android {
 
     // R8优化配置
     packaging {
+        dex {
+            useLegacyPackaging = true
+        }
         resources {
             excludes += setOf(
                 "META-INF/DEPENDENCIES",
@@ -177,6 +185,11 @@ android {
                 "META-INF/INDEX.LIST",
                 "META-INF/io.netty.versions.properties",
                 "META-INF/versions/9/OSGI-INF/**",
+                "META-INF/androidx/**",
+                "DebugProbesKt.bin",
+                "kotlin-tooling-metadata.json",
+                "org/bouncycastle/pqc/**",
+                "org/bouncycastle/x509/CertPathReviewerMessages*.properties",
             )
         }
         jniLibs {
@@ -193,7 +206,6 @@ android {
 
 dependencies {
 
-    implementation(project(":carplay-host"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
@@ -208,18 +220,14 @@ dependencies {
 
     // AppCompat - 已移除（原为腾讯SDK drawable主题解析）
 
-    implementation("com.squareup.okhttp3:okhttp:4.12.0")
-    implementation("com.google.code.gson:gson:2.10.1")
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
 
-    implementation("dev.rikka.shizuku:api:13.1.5")
-    implementation("dev.rikka.shizuku:provider:13.1.5")
+    implementation("org.lsposed.hiddenapibypass:hiddenapibypass:4.3")
     implementation("com.linkedin.dexmaker:dexmaker:2.28.3")
     implementation("org.nanohttpd:nanohttpd-websocket:2.3.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     implementation("com.jakewharton.timber:timber:5.0.1")
     implementation("org.bouncycastle:bcprov-jdk18on:1.78.1")
-    implementation("com.googlecode.plist:dd-plist:1.28")
     testImplementation(libs.junit)
     
     androidTestImplementation(libs.androidx.junit)

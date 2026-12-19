@@ -8,8 +8,6 @@
         <package android:name="com.autonavi.minimap" />
         <package android:name="com.baidu.naviauto" />
         <package android:name="com.tencent.wecarnavi" />
-        <package android:name="roro.stellar.manager" />
-        <package android:name="moe.shizuku.privileged.api" />
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
@@ -17,6 +15,7 @@
     </queries>
 
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
@@ -25,8 +24,14 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <uses-permission
+        android:name="android.permission.WRITE_SECURE_SETTINGS"
+        tools:ignore="ProtectedPermissions" />
+    <uses-permission
+        android:name="android.permission.BLUETOOTH"
+        android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
-    <uses-permission android:name="moe.shizuku.manager.permission.API_V23" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application
         android:allowBackup="true"
@@ -68,18 +73,6 @@
         </service>
 
         <service
-            android:name="com.navipilot.airplay.AirPlayProjectionService"
-            android:exported="false"
-            android:foregroundServiceType="connectedDevice">
-        </service>
-
-        <service
-            android:name="com.navipilot.looplink.LoopLinkService"
-            android:exported="false"
-            android:stopWithTask="false"
-            android:foregroundServiceType="connectedDevice" />
-
-        <service
             android:name="com.navipilot.amap2tesla.network.TeslaVirtualIpService"
             android:exported="false"
             android:foregroundServiceType="specialUse"
@@ -92,17 +85,38 @@
                 android:value="Maintains the local fixed address used by the Navipilot Amap projection connection" />
         </service>
 
+        <!-- 应用内更新 APK 安装 FileProvider -->
         <provider
-            android:name="rikka.shizuku.ShizukuProvider"
-            android:authorities="${applicationId}.shizuku"
-            android:enabled="true"
-            android:exported="true"
-            android:multiprocess="false"
-            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
 
-        <meta-data
-            android:name="moe.shizuku.client.V3_SUPPORT"
-            android:value="true" />
+        <!-- 自有常驻特权守护进程 Binder 回传网关（运行时校验调用方 UID 仅为 0/2000/自身） -->
+        <provider
+            android:name="com.navipilot.amap2tesla.privileged.PrivilegedBridgeProvider"
+            android:authorities="${applicationId}.privileged"
+            android:exported="true"
+            tools:ignore="ExportedContentProvider" />
+
+        <!-- 通知栏无线调试 6 位配对码快捷输入接收器 -->
+        <receiver
+            android:name="com.navipilot.amap2tesla.privileged.AdbPairingReceiver"
+            android:exported="false" />
+
+        <!-- 车机蓝牙连接/断开自动启停投屏接收器 -->
+        <receiver
+            android:name="com.navipilot.amap2tesla.projection.BluetoothProjectionReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.bluetooth.device.action.ACL_CONNECTED" />
+                <action android:name="android.bluetooth.device.action.ACL_DISCONNECTED" />
+            </intent-filter>
+        </receiver>
 
     </application>
 

@@ -180,7 +180,7 @@ class TeslaVirtualIpService : VpnService() {
     }
 
     companion object {
-        const val CLIENT_ADDRESS = "99.99.99.99"
+        const val CLIENT_ADDRESS = "6.6.6.6"
         private const val RETIREMENT_ADDRESS = "192.0.2.1"
         private const val ROUTE_RETIRE_DELAY_MS = 150L
         private const val ROUTE_VERIFY_DELAY_MS = 300L

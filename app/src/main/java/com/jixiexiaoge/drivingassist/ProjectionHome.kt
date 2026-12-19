@@ -17,19 +17,17 @@ import android.net.NetworkCapabilities
 import android.net.Uri
 import android.net.VpnService
 import android.os.Build
+import android.os.PowerManager
 import android.provider.Settings
-import android.webkit.WebResourceRequest
-import android.webkit.WebView
-import android.webkit.WebViewClient
 import android.widget.ImageView
 import android.widget.Toast
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,6 +36,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -54,19 +53,23 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -75,51 +78,55 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
-import com.jixiexiaoge.drivingassist.core.Result
-import com.shilapi.xcertplay.AirPlayPersistence
-import com.shilapi.xcertplay.mfi.LocalMfiIdentityStore
-import com.shilapi.xcertplay.orchestration.MfiTarget
-import com.shilapi.xcertplay.orchestration.WirelessHotspotMode
+import com.jixiexiaoge.drivingassist.ui.theme.MinimalAccent
+import com.jixiexiaoge.drivingassist.ui.theme.MinimalCanvas
+import com.jixiexiaoge.drivingassist.ui.theme.MinimalCard
+import com.jixiexiaoge.drivingassist.ui.theme.MinimalCardBorder
+import com.jixiexiaoge.drivingassist.ui.theme.MinimalContainer
+import com.jixiexiaoge.drivingassist.ui.theme.MinimalError
+import com.jixiexiaoge.drivingassist.ui.theme.MinimalInk
+import com.jixiexiaoge.drivingassist.ui.theme.MinimalSecondaryInk
+import com.jixiexiaoge.drivingassist.ui.theme.MinimalSuccess
+import com.jixiexiaoge.drivingassist.ui.theme.MinimalWarning
 import com.navipilot.amap2tesla.ConnectionMode
 import com.navipilot.amap2tesla.MapProjectionTarget
+import com.navipilot.amap2tesla.projection.BluetoothAutoStartConfig
+import com.navipilot.amap2tesla.projection.BluetoothAutoStartPrefs
+import com.navipilot.amap2tesla.projection.PairedBluetoothDevice
+import com.navipilot.amap2tesla.projection.QuietSpeakerPrefs
 import com.navipilot.amap2tesla.ProjectionState
-import com.navipilot.airplay.AirPlayProjectionService
-import com.navipilot.airplay.AirPlayProjectionState
-import com.navipilot.amap2tesla.sponsorship.SponsorshipCheckout
-import com.navipilot.amap2tesla.sponsorship.SponsorshipClient
-import com.navipilot.amap2tesla.sponsorship.SponsorshipOption
-import com.navipilot.amap2tesla.sponsorship.SPONSORSHIP_OPTIONS
 import com.navipilot.amap2tesla.network.TeslaVirtualIpService
+import com.navipilot.amap2tesla.privileged.AdbWirelessActivator
+import com.navipilot.amap2tesla.privileged.PrivilegedBridge
 import com.navipilot.amap2tesla.projection.ProjectionService
-import com.navipilot.looplink.LoopLinkService
-import com.navipilot.looplink.LoopLinkState
-import com.navipilot.looplink.LoopLinkDisplayProfile
-import com.navipilot.looplink.LoopLinkDisplaySettings
-import com.shilapi.xcertplay.network.CarPlayVpnService
+import com.navipilot.amap2tesla.projection.SwipeDirection
+import com.navipilot.amap2tesla.server.LocalProjectionServer
+import com.navipilot.amap2tesla.update.GitHubReleaseInfo
+import com.navipilot.amap2tesla.update.GitHubUpdateManager
+import com.navipilot.amap2tesla.update.UpdateCheckResult
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
-import rikka.shizuku.Shizuku
 
 private enum class AppPage(val label: String, val icon: String) {
     SETUP("准备", "●"),
     PROJECTION("投屏", "↗"),
-    CARPLAY("CarPlay", "◇"),
-    LOOPLINK("USB", "⌁"),
-    AIRPLAY("AirPlay", "◌"),
-    SPONSORSHIP("赞助", "◎"),
 }
 
 private data class SetupCheck(
@@ -128,6 +135,7 @@ private data class SetupCheck(
     val detail: String,
     val actionText: String? = null,
     val action: (() -> Unit)? = null,
+    val required: Boolean = true,
 )
 
 private data class ProjectionAppChoice(
@@ -144,38 +152,65 @@ private data class ProjectionAppChoice(
 fun ProjectionHome() {
     val context = LocalContext.current
     var currentPage by remember {
-        mutableStateOf(when {
-            AirPlayProjectionState.receiverRunning -> AppPage.AIRPLAY
-            LoopLinkState.running -> AppPage.LOOPLINK
-            ProjectionState.running && ProjectionState.currentActivityClassName == CARPLAY_HOST_ACTIVITY -> AppPage.CARPLAY
-            ProjectionState.running -> AppPage.PROJECTION
-            else -> AppPage.SETUP
-        })
+        mutableStateOf(
+            if (ProjectionState.running) AppPage.PROJECTION else AppPage.SETUP,
+        )
     }
     var autoStartProjection by remember { mutableStateOf(false) }
     var autoLaunchAttempted by remember { mutableStateOf(false) }
+    var autoActivateAttempted by remember { mutableStateOf(false) }
+    var showSponsorQrDialog by remember { mutableStateOf(false) }
     var statusTick by remember { mutableIntStateOf(0) }
-    val setupChecks = rememberSetupChecks(statusTick)
-    val setupReady = setupChecks.all { it.ready }
-    val airPlaySetupReady = setupChecks.filterNot { it.title == "投屏应用" }.all { it.ready }
-    val airPlayReceiverReady = setupChecks.filter {
-        it.title in setOf("Android 版本", "通知权限", "网络连接")
-    }.all { it.ready }
+    val activatorState by AdbWirelessActivator.state.collectAsState()
+    var daemonReady by remember { mutableStateOf(false) }
+    var daemonDetail by remember { mutableStateOf("正在检测内置虚拟屏服务…") }
 
     LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) {
+            AdbWirelessActivator.refreshCapabilities(context)
+        }
         while (true) {
             delay(1_000)
             statusTick++
         }
     }
-    LaunchedEffect(setupReady, airPlaySetupReady, airPlayReceiverReady, currentPage) {
+    LaunchedEffect(statusTick, activatorState.phase) {
+        val probe = withContext(Dispatchers.IO) { PrivilegedBridge.probe(context) }
+        val ready = probe.ready && probe.authorized
+        daemonReady = ready
+        daemonDetail = probe.detail
+        if (!ready &&
+            !autoActivateAttempted &&
+            activatorState.phase == AdbWirelessActivator.Phase.IDLE
+        ) {
+            autoActivateAttempted = true
+            val canAutoBootstrap = withContext(Dispatchers.IO) {
+                val hasWriteSecure = ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.WRITE_SECURE_SETTINGS,
+                ) == PackageManager.PERMISSION_GRANTED
+                val adbWifiEnabled = runCatching {
+                    Settings.Global.getInt(context.contentResolver, "adb_wifi_enabled", 0) == 1
+                }.getOrDefault(false)
+                hasWriteSecure || adbWifiEnabled
+            }
+            if (canAutoBootstrap) {
+                AdbWirelessActivator.activate(context)
+            }
+        }
+    }
+
+    val setupChecks = rememberSetupChecks(
+        refreshTick = statusTick,
+        daemonReady = daemonReady,
+        daemonDetail = daemonDetail,
+        activatorState = activatorState,
+    )
+    val setupReady = setupChecks.filter { it.required }.all { it.ready }
+    LaunchedEffect(setupReady, currentPage) {
         val currentPageReady = when (currentPage) {
             AppPage.SETUP -> true
             AppPage.PROJECTION -> setupReady
-            AppPage.SPONSORSHIP -> true
-            AppPage.CARPLAY -> airPlaySetupReady
-            AppPage.LOOPLINK -> true
-            AppPage.AIRPLAY -> airPlayReceiverReady
         }
         if (!currentPageReady) {
             currentPage = AppPage.SETUP
@@ -185,7 +220,6 @@ fun ProjectionHome() {
         if (setupReady &&
             currentPage == AppPage.SETUP &&
             !ProjectionState.running &&
-            !AirPlayProjectionState.receiverRunning &&
             !autoLaunchAttempted
         ) {
             autoLaunchAttempted = true
@@ -197,17 +231,15 @@ fun ProjectionHome() {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    listOf(Color(0xFF04111F), Color(0xFF081A2B), Color(0xFF0B1020)),
-                ),
-            ),
+            .background(MinimalCanvas),
     ) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (currentPage) {
                 AppPage.SETUP -> SetupPage(
                     checks = setupChecks,
                     setupReady = setupReady,
+                    daemonReady = daemonReady,
+                    activatorState = activatorState,
                     onContinue = {
                         autoStartProjection = true
                         currentPage = AppPage.PROJECTION
@@ -215,56 +247,42 @@ fun ProjectionHome() {
                 )
                 AppPage.PROJECTION -> ProjectionPage(
                     refreshTick = statusTick,
+                    daemonReady = daemonReady,
                     autoStartRequested = autoStartProjection,
                     onAutoStartConsumed = { autoStartProjection = false },
-                    onOpenSponsorship = { currentPage = AppPage.SPONSORSHIP },
+                    onOpenSponsorship = { showSponsorQrDialog = true },
                 )
-                AppPage.CARPLAY -> CarPlayPage(refreshTick = statusTick)
-                AppPage.LOOPLINK -> LoopLinkPage(refreshTick = statusTick)
-                AppPage.AIRPLAY -> AirPlayPage(
-                    refreshTick = statusTick,
-                )
-                AppPage.SPONSORSHIP -> SponsorshipPage()
             }
         }
         NavigationBar(
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, Color.White.copy(alpha = 0.08f)),
-            containerColor = Color(0xFF0B1524),
+                .border(1.dp, MinimalCardBorder),
+            containerColor = MinimalCard,
+            tonalElevation = 0.dp,
         ) {
             AppPage.entries.forEach { page ->
                 val enabled = when (page) {
                     AppPage.SETUP -> true
-                    AppPage.SPONSORSHIP -> true
-                    AppPage.CARPLAY -> airPlaySetupReady
-                    AppPage.LOOPLINK -> true
-                    AppPage.AIRPLAY -> airPlayReceiverReady
-                    else -> setupReady
+                    AppPage.PROJECTION -> setupReady
                 }
                 NavigationBarItem(
                     selected = currentPage == page,
                     enabled = enabled,
                     colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = Color(0xFF7DD3FC),
-                        selectedTextColor = Color(0xFFBAE6FD),
-                        indicatorColor = Color(0xFF19334D),
-                        unselectedIconColor = Color(0xFF94A3B8),
-                        unselectedTextColor = Color(0xFF94A3B8),
+                        selectedIconColor = MinimalAccent,
+                        selectedTextColor = MinimalAccent,
+                        indicatorColor = MinimalAccent.copy(alpha = 0.12f),
+                        unselectedIconColor = MinimalSecondaryInk,
+                        unselectedTextColor = MinimalSecondaryInk,
                     ),
                     onClick = {
                         if (!enabled) {
                             Toast.makeText(context, "请先完成准备页的配置", Toast.LENGTH_SHORT).show()
                             return@NavigationBarItem
                         }
-                        when {
-                            LoopLinkState.running &&
-                                page in setOf(AppPage.PROJECTION, AppPage.CARPLAY, AppPage.AIRPLAY) ->
-                                LoopLinkService.stop(context)
-                            currentPage in setOf(AppPage.PROJECTION, AppPage.CARPLAY) &&
-                                page != currentPage -> ProjectionService.stop(context)
-                            currentPage == AppPage.AIRPLAY && page != AppPage.AIRPLAY ->
-                                AirPlayProjectionService.stopReceiver(context)
+                        if (currentPage == AppPage.PROJECTION && page != currentPage) {
+                            ProjectionService.stop(context)
                         }
                         currentPage = page
                     },
@@ -274,220 +292,23 @@ fun ProjectionHome() {
             }
         }
     }
-}
-
-@Composable
-private fun LoopLinkPage(refreshTick: Int) {
-    val context = LocalContext.current
-    var displayProfile by remember { mutableStateOf(LoopLinkDisplaySettings.load(context)) }
-    val identityPresent =
-        java.io.File(context.noBackupFilesDir, LocalMfiIdentityStore.FILE_NAME).isFile
-    val vpnPermissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartActivityForResult(),
-    ) { result ->
-        if (result.resultCode == Activity.RESULT_OK) {
-            stopOtherProjectionServices(context)
-            LoopLinkService.start(context)
-        }
-    }
-    val status = LoopLinkState.status.also { refreshTick }
-    val running = LoopLinkState.running.also { refreshTick }
-    val diagnostics = LoopLinkState.diagnostics.also { refreshTick }
-
-    PageLayout(title = "USB CarPlay") {
-        UsageNoticeCard()
-        GlassCard {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("USB 画面比例 · ${displayProfile.width}×${displayProfile.height}", color = Color.White)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    LoopLinkDisplayProfile.entries.forEach { profile ->
-                        OutlinedButton(enabled = !running, onClick = {
-                            displayProfile = profile
-                            LoopLinkDisplaySettings.save(context, profile)
-                        }) {
-                            Text((if (profile == displayProfile) "✓ " else "") + profile.label)
-                        }
-                    }
-                }
-                Text("停止后可切换比例；独立于 CarPlay 宿主缩放，避免缩小后再放大。", color = Color(0xFFB8C7D9))
-            }
-        }
-        LoopLinkControlCard(
-            status = status,
-            identityPresent = identityPresent,
-            running = running,
-            onStart = {
-                if (!identityPresent) {
-                    Toast.makeText(context, "请先导入本地 MFi 认证文件", Toast.LENGTH_LONG).show()
-                } else {
-                    val consent = CarPlayVpnService.prepare(context)
-                    if (consent == null) {
-                        stopOtherProjectionServices(context)
-                        LoopLinkService.start(context)
-                    } else {
-                        vpnPermissionLauncher.launch(consent)
-                    }
-                }
-            },
-            onStop = { LoopLinkService.stop(context) },
-        )
-        if (running) LoopLinkUrlsCard()
-        LoopLinkDiagnosticsCard(diagnostics)
-    }
-}
-
-@Composable
-private fun LoopLinkControlCard(
-    status: String,
-    identityPresent: Boolean,
-    running: Boolean,
-    onStart: () -> Unit,
-    onStop: () -> Unit,
-) {
-    GlassCard {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("USB CarPlay 浏览器接收", color = Color.White, fontWeight = FontWeight.Bold)
-            Text(status, color = if (running) Color(0xFF8FE3B1) else Color(0xFFB8C7D9))
-            Text(
-                "USB CarPlay 免费使用，无需会员。浏览器优先直接播放 iPhone 视频；不兼容时自动回退 MJPEG。点击网页“开启声音”可将声音转到浏览器。",
-                color = Color(0xFFB8C7D9),
-                style = MaterialTheme.typography.bodySmall,
-            )
-            if (!identityPresent) {
-                Text(
-                    "请先进入 CarPlay 设置导入本地 identity.pk8 和匹配的 certificate.p7b。",
-                    color = Color(0xFFFFD080),
-                )
-            }
-            if (running) {
-                OutlinedButton(onClick = onStop, modifier = Modifier.fillMaxWidth()) {
-                    Text("停止 USB CarPlay")
-                }
-            } else {
-                Button(
-                    onClick = onStart,
-                    enabled = identityPresent,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text("连接 USB iPhone 并启动浏览器")
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun LoopLinkUrlsCard() {
-    GlassCard {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            LoopLinkUrlRow(
-                label = "局域网浏览器地址",
-                url = LoopLinkState.lanUrl ?: "等待局域网地址…",
-            )
-            LoopLinkUrlRow(
-                label = "Tesla 固定地址",
-                url = LoopLinkState.teslaUrl ?: "http://99.99.99.99:8088/",
-            )
-            Text(
-                "无需 token，直接输入 IP:8088。该 HTTP 服务不加密，请只在可信局域网使用。首版采用 MJPEG，兼容普通浏览器。",
-                color = Color(0xFFB8C7D9),
-                style = MaterialTheme.typography.bodySmall,
-            )
-        }
-    }
-}
-
-@Composable
-private fun LoopLinkUrlRow(label: String, url: String) {
-    val context = LocalContext.current
-    Column {
-        Text(label, color = Color.White, fontWeight = FontWeight.Bold)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                url,
-                modifier = Modifier.weight(1f),
-                color = Color(0xFF8FC7FF),
-                style = MaterialTheme.typography.bodySmall,
-            )
-            TextButton(
-                onClick = {
-                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                    clipboard.setPrimaryClip(ClipData.newPlainText(label, url))
-                    Toast.makeText(context, "浏览器地址已复制", Toast.LENGTH_SHORT).show()
-                },
-            ) {
-                Text("复制")
-            }
-        }
-    }
-}
-
-@Composable
-private fun LoopLinkDiagnosticsCard(messages: List<String>) {
-    val context = LocalContext.current
-    GlassCard {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "连接日志与异常",
-                    modifier = Modifier.weight(1f),
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold,
-                )
-                TextButton(onClick = { LoopLinkState.clearDiagnostics() }) {
-                    Text("清空")
-                }
-                TextButton(
-                    enabled = messages.isNotEmpty(),
-                    onClick = {
-                        val clipboard =
-                            context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        clipboard.setPrimaryClip(
-                            ClipData.newPlainText("LoopLink diagnostics", messages.joinToString("\n")),
-                        )
-                        Toast.makeText(context, "连接日志已复制", Toast.LENGTH_SHORT).show()
-                    },
-                ) {
-                    Text("复制")
-                }
-            }
-            if (messages.isEmpty()) {
-                Text(
-                    "启动 USB CarPlay 后，USB/MFi、CarPlay 视频解码、浏览器连接和错误信息会显示在这里。",
-                    color = Color(0xFFB8C7D9),
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            } else {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 300.dp)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    messages.forEach { line ->
-                        val isError = listOf("失败", "错误", "异常", "未就绪")
-                            .any(line::contains)
-                        Text(
-                            line,
-                            color = if (isError) Color(0xFFFF9A9A) else Color(0xFFB8C7D9),
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
-                }
-            }
-        }
+    if (showSponsorQrDialog) {
+        SponsorQrDialog(onDismiss = { showSponsorQrDialog = false })
     }
 }
 
 private fun stopOtherProjectionServices(context: Context) {
     ProjectionService.stop(context)
-    AirPlayProjectionService.stopReceiver(context)
     TeslaVirtualIpService.stop(context)
 }
 
 @Composable
-private fun rememberSetupChecks(refreshTick: Int): List<SetupCheck> {
+private fun rememberSetupChecks(
+    refreshTick: Int,
+    daemonReady: Boolean,
+    daemonDetail: String,
+    activatorState: AdbWirelessActivator.ActivationState,
+): List<SetupCheck> {
     val context = LocalContext.current
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -503,11 +324,11 @@ private fun rememberSetupChecks(refreshTick: Int): List<SetupCheck> {
         Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),
         0,
     ).any { it.activityInfo.packageName != context.packageName }
-    val stellarInstalled = isPackageInstalled(context, STELLAR_PACKAGE) || isPackageInstalled(context, SHIZUKU_PACKAGE)
-    val serviceRunning = refreshTick.let { runCatching { Shizuku.pingBinder() }.getOrDefault(false) }
-    val authorized = serviceRunning && runCatching {
-        Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
-    }.getOrDefault(false)
+    val activating = activatorState.phase in setOf(
+        AdbWirelessActivator.Phase.DISCOVERING,
+        AdbWirelessActivator.Phase.PAIRING,
+        AdbWirelessActivator.Phase.CONNECTING,
+    )
 
     return listOf(
         SetupCheck(
@@ -539,35 +360,60 @@ private fun rememberSetupChecks(refreshTick: Int): List<SetupCheck> {
             detail = if (projectionAppsReady) "可在投屏页的六个位置选择应用，无需预装车机地图" else "请先安装至少一个可启动的应用",
         ),
         SetupCheck(
-            title = "Stellar / Shizuku",
-            ready = stellarInstalled && serviceRunning,
+            title = "内置虚拟屏服务",
+            ready = daemonReady,
             detail = when {
-                serviceRunning -> "特权服务已运行"
-                stellarInstalled -> "已安装，请完成无线调试启动"
-                else -> "请先安装并启动 Stellar 或 Shizuku"
+                daemonReady -> daemonDetail.ifBlank { "内置常驻特权守护进程已就绪" }
+                activatorState.phase != AdbWirelessActivator.Phase.IDLE ->
+                    activatorState.message.ifBlank { "正在通过无线调试激活内置服务…" }
+                else -> "无需第三方工具，使用本机内置无线调试一键激活"
             },
-            actionText = if (!serviceRunning) {
-                if (stellarInstalled) "打开服务" else "开发者选项"
+            actionText = when {
+                daemonReady -> null
+                activating -> "激活中…"
+                else -> "一键激活"
+            },
+            action = if (!daemonReady && !activating) {
+                { AdbWirelessActivator.activate(context) }
             } else {
                 null
             },
-            action = if (!serviceRunning) {
-                {
-                    if (!openPrivilegeManager(context)) {
-                        context.startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
+        ),
+        run {
+            val ignoringBattery = runCatching {
+                context.getSystemService(PowerManager::class.java)
+                    ?.isIgnoringBatteryOptimizations(context.packageName) == true
+            }.getOrDefault(false)
+            SetupCheck(
+                title = "锁屏后台保活",
+                ready = ignoringBattery,
+                detail = if (ignoringBattery) {
+                    "已加入系统电池优化白名单，锁屏可持续后台投屏"
+                } else {
+                    "建议允许忽略电池优化，防止锁屏后系统暂停投屏或断网"
+                },
+                actionText = if (!ignoringBattery) "允许后台" else null,
+                action = if (!ignoringBattery) {
+                    {
+                        val requestIntent = Intent(
+                            Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                            Uri.parse("package:${context.packageName}"),
+                        )
+                        runCatching { context.startActivity(requestIntent) }
+                            .onFailure {
+                                runCatching {
+                                    context.startActivity(
+                                        Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                                    )
+                                }
+                            }
                     }
-                }
-            } else {
-                null
-            },
-        ),
-        SetupCheck(
-            title = "特投屏授权",
-            ready = authorized,
-            detail = if (authorized) "已允许特投屏调用特权服务" else "服务运行后，点击授权按钮授予特投屏权限",
-            actionText = if (serviceRunning && !authorized) "授予权限" else null,
-            action = if (serviceRunning && !authorized) ({ Shizuku.requestPermission(SHIZUKU_REQUEST_CODE) }) else null,
-        ),
+                } else {
+                    null
+                },
+                required = false,
+            )
+        },
     )
 }
 
@@ -575,10 +421,11 @@ private fun rememberSetupChecks(refreshTick: Int): List<SetupCheck> {
 private fun SetupPage(
     checks: List<SetupCheck>,
     setupReady: Boolean,
+    daemonReady: Boolean,
+    activatorState: AdbWirelessActivator.ActivationState,
     onContinue: () -> Unit,
 ) {
     val context = LocalContext.current
-    val privilegeServiceRunning = checks.firstOrNull { it.title == "Stellar / Shizuku" }?.ready == true
     var showPrivilegeGuide by remember { mutableStateOf(false) }
 
     PageLayout(
@@ -588,19 +435,28 @@ private fun SetupPage(
             eyebrow = if (setupReady) "READY" else "SETUP",
             title = if (setupReady) "环境已就绪" else "还差 ${checks.count { !it.ready }} 项配置",
             body = if (setupReady) {
-                "可以开始投屏"
+                "可以开始投屏（高清特斯拉比例 1168×912）"
             } else {
                 "完成以下检查后解锁全部功能"
             },
         )
         UsageNoticeCard()
+        if (!daemonReady) {
+            AdbActivationCard(
+                activatorState = activatorState,
+                onActivate = { AdbWirelessActivator.activate(context) },
+                onOpenWirelessDebugging = { AdbWirelessActivator.openWirelessDebuggingSettings(context) },
+                onSubmitPairingCode = { code -> AdbWirelessActivator.pairAndActivate(context, code) },
+                onShowGuide = { showPrivilegeGuide = true },
+            )
+        }
         checks.forEach { check ->
             SetupStatusCard(check)
         }
         checks.filterNot { it.ready }.takeIf { it.isNotEmpty() }?.let { missingChecks ->
             GuidanceCard(
                 missingChecks = missingChecks,
-                onShowPrivilegeGuide = if (!privilegeServiceRunning) {
+                onShowPrivilegeGuide = if (!daemonReady) {
                     { showPrivilegeGuide = true }
                 } else {
                     null
@@ -618,15 +474,105 @@ private fun SetupPage(
     if (showPrivilegeGuide) {
         PrivilegeSetupDialog(
             onDismiss = { showPrivilegeGuide = false },
-            onOpenDeveloperOptions = {
-                context.startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
+            onOpenWirelessDebugging = {
+                AdbWirelessActivator.openWirelessDebuggingSettings(context)
             },
-            onOpenStellar = {
-                if (!openPrivilegeManager(context)) {
-                    Toast.makeText(context, "未安装 Stellar 或 Shizuku", Toast.LENGTH_SHORT).show()
-                }
+            onActivate = {
+                showPrivilegeGuide = false
+                AdbWirelessActivator.activate(context)
             },
         )
+    }
+}
+
+@Composable
+private fun AdbActivationCard(
+    activatorState: AdbWirelessActivator.ActivationState,
+    onActivate: () -> Unit,
+    onOpenWirelessDebugging: () -> Unit,
+    onSubmitPairingCode: (String) -> Unit,
+    onShowGuide: () -> Unit,
+) {
+    var pairingCode by remember { mutableStateOf("") }
+    var showPairingInput by remember { mutableStateOf(false) }
+    val needsPairing = activatorState.phase == AdbWirelessActivator.Phase.NEEDS_PAIRING || showPairingInput
+    val busy = activatorState.phase in setOf(
+        AdbWirelessActivator.Phase.DISCOVERING,
+        AdbWirelessActivator.Phase.PAIRING,
+        AdbWirelessActivator.Phase.CONNECTING,
+    )
+
+    GlassCard {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("内置 ADB 无线调试激活", color = MinimalInk, fontWeight = FontWeight.Bold)
+            Text(
+                activatorState.message.ifBlank { "点击「一键激活服务」自动连接本机无线调试；首次使用需配对一次。" },
+                color = if (activatorState.phase == AdbWirelessActivator.Phase.ERROR) {
+                    MinimalError
+                } else {
+                    MinimalSecondaryInk
+                },
+                style = MaterialTheme.typography.bodySmall,
+            )
+            if (activatorState.phase == AdbWirelessActivator.Phase.NEEDS_PAIRING ||
+                activatorState.pairingEndpoint != null
+            ) {
+                Text(
+                    "检测到配对端口 ${activatorState.pairingEndpoint?.port ?: "等待中"}：可在下方或通知栏输入 6 位无线配对码。",
+                    color = MinimalSuccess,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            if (needsPairing) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    OutlinedTextField(
+                        value = pairingCode,
+                        onValueChange = { input ->
+                            pairingCode = input.filter { it.isDigit() }.take(6)
+                        },
+                        label = { Text("6 位配对码") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Button(
+                        enabled = pairingCode.length == 6 && !busy,
+                        onClick = { onSubmitPairingCode(pairingCode) },
+                    ) {
+                        Text("配对")
+                    }
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Button(
+                    modifier = Modifier.weight(1f),
+                    enabled = !busy,
+                    onClick = onActivate,
+                ) {
+                    Text(if (busy) "正在激活…" else "一键激活服务")
+                }
+                OutlinedButton(onClick = onOpenWirelessDebugging) {
+                    Text("无线调试")
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                TextButton(onClick = { showPairingInput = !showPairingInput }) {
+                    Text(if (needsPairing) "收起配对码" else "输入配对码")
+                }
+                TextButton(onClick = onShowGuide) {
+                    Text("配置说明")
+                }
+            }
+        }
     }
 }
 
@@ -643,10 +589,10 @@ private fun SetupStatusCard(check: SetupCheck) {
                 Text(
                     check.title,
                     fontWeight = FontWeight.SemiBold,
-                    color = Color.White,
+                    color = MinimalInk,
                     style = MaterialTheme.typography.titleSmall,
                 )
-                Text(check.detail, style = MaterialTheme.typography.bodySmall, color = Color(0xFFB8C7D9))
+                Text(check.detail, style = MaterialTheme.typography.bodySmall, color = MinimalSecondaryInk)
             }
         }
         Row(
@@ -661,9 +607,12 @@ private fun SetupStatusCard(check: SetupCheck) {
                     if (check.ready) "已就绪" else "待配置",
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
-                        .background(if (check.ready) Color(0xFF10382F) else Color(0xFF3B3020))
+                        .background(
+                            if (check.ready) MinimalSuccess.copy(alpha = 0.12f)
+                            else MinimalWarning.copy(alpha = 0.12f),
+                        )
                         .padding(horizontal = 10.dp, vertical = 5.dp),
-                    color = if (check.ready) Color(0xFF8FE3B1) else Color(0xFFFCD38D),
+                    color = if (check.ready) MinimalSuccess else MinimalWarning,
                     style = MaterialTheme.typography.labelMedium,
                 )
             }
@@ -678,15 +627,15 @@ private fun GuidanceCard(
 ) {
     GlassCard {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("下一步", color = Color.White, fontWeight = FontWeight.Bold)
+            Text("下一步", color = MinimalInk, fontWeight = FontWeight.Bold)
             Text(
                 "优先完成「${missingChecks.first().title}」，全部完成后将自动解锁投屏。",
-                color = Color(0xFF7DD3FC),
+                color = MinimalAccent,
                 style = MaterialTheme.typography.bodySmall,
             )
             onShowPrivilegeGuide?.let { showGuide ->
                 TextButton(onClick = showGuide) {
-                    Text("查看 Stellar 首次配置步骤")
+                    Text("查看内置无线调试配置步骤")
                 }
             }
         }
@@ -696,51 +645,45 @@ private fun GuidanceCard(
 @Composable
 private fun PrivilegeSetupDialog(
     onDismiss: () -> Unit,
-    onOpenDeveloperOptions: () -> Unit,
-    onOpenStellar: () -> Unit,
+    onOpenWirelessDebugging: () -> Unit,
+    onActivate: () -> Unit,
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
-            Text("首次配置 Stellar", fontWeight = FontWeight.Bold)
+            Text("内置无线调试激活说明", fontWeight = FontWeight.Bold)
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    "这是一次性系统授权：特投屏需要 Stellar / Shizuku 的 shell 权限，" +
-                        "才能创建后台虚拟屏并把浏览器触控回传给地图。",
+                    "无需安装 Stellar 或 Shizuku：特投屏内置无线 ADB 通道，" +
+                        "直接启动本机常驻虚拟屏守护进程。",
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 Text(
-                    "1. 手机保持连接 Wi-Fi，点击下方“开发者选项”。",
+                    "1. 手机连接 Wi-Fi，点击下方“无线调试”打开系统“无线调试”开关。",
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 Text(
-                    "2. 打开“无线调试”，首次使用请选择“使用配对码配对设备”或扫描二维码。",
+                    "2. 首次使用时点击“使用配对码配对设备”，记下 6 位配对码，在通知栏或本页输入完成配对。",
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 Text(
-                    "3. 返回 Stellar，按它的“无线调试启动 / 配对 / 启动”提示完成操作；" +
-                        "看到服务运行后回到特投屏，点击“授予权限”。",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                Text(
-                    "以后通常只需打开 Stellar 并启动服务。手机重启、关闭无线调试或系统停止服务后，" +
-                        "可能需要再次启动 Stellar。",
+                    "3. 配对完成后点击“一键激活”，后续重启手机后通常只需一键即可自动恢复。",
                     color = Color(0xFFB8C7D9),
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
         },
         confirmButton = {
-            TextButton(onClick = onOpenStellar) {
-                Text("打开 Stellar")
+            TextButton(onClick = onActivate) {
+                Text("一键激活")
             }
         },
         dismissButton = {
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                TextButton(onClick = onOpenDeveloperOptions) {
-                    Text("开发者选项")
+                TextButton(onClick = onOpenWirelessDebugging) {
+                    Text("无线调试")
                 }
                 TextButton(onClick = onDismiss) {
                     Text("关闭")
@@ -753,6 +696,7 @@ private fun PrivilegeSetupDialog(
 @Composable
 internal fun ProjectionPage(
     refreshTick: Int,
+    daemonReady: Boolean,
     autoStartRequested: Boolean,
     onAutoStartConsumed: () -> Unit,
     onOpenSponsorship: () -> Unit,
@@ -821,10 +765,8 @@ internal fun ProjectionPage(
         when {
             !selectedApp.installed ->
                 Toast.makeText(context, "请先在六个自定义位置中选择要投屏的 App", Toast.LENGTH_SHORT).show()
-            !isPrivilegeServiceRunning() ->
-                Toast.makeText(context, "Stellar / Shizuku 服务已断开，请返回准备页处理", Toast.LENGTH_SHORT).show()
-            !hasPrivilegePermission() ->
-                Shizuku.requestPermission(SHIZUKU_REQUEST_CODE)
+            !daemonReady ->
+                Toast.makeText(context, "内置虚拟屏服务未就绪，请返回准备页一键激活", Toast.LENGTH_SHORT).show()
             mode == ConnectionMode.TESLA && !TeslaVirtualIpService.isReady() ->
                 VpnService.prepare(context)?.let(vpnPermission::launch) ?: startSelectedProjection()
             else -> startSelectedProjection()
@@ -838,11 +780,18 @@ internal fun ProjectionPage(
             eyebrow = if (running) "LIVE" else "PROJECTION",
             title = if (running) "${selectedApp.displayName} 投屏运行中" else "选择喜欢的 App，自由投屏",
         )
+        if (running) {
+            VirtualTouchpadCard(
+                ready = ProjectionState.displayId != null,
+                pipReady = ProjectionState.pipDisplayId != null,
+                onSwipe = { direction, targetPip -> ProjectionService.swipe(direction, targetPip) },
+            )
+        }
         UsageNoticeCard()
         GlassCard {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("投屏应用", color = Color.White, fontWeight = FontWeight.Bold)
-                Text("六个位置均可自定义，点击已选应用可更换或清除。", color = Color(0xFFB8C7D9))
+                Text("投屏应用", color = MinimalInk, fontWeight = FontWeight.Bold)
+                Text("六个位置均可自定义，点击已选应用可更换或清除。", color = MinimalSecondaryInk, style = MaterialTheme.typography.bodySmall)
                 AppGrid(
                     apps = projectionApps,
                     selectedApp = selectedApp,
@@ -860,7 +809,7 @@ internal fun ProjectionPage(
                         }
                     },
                 )
-                Text("投屏方式", color = Color.White, fontWeight = FontWeight.Bold)
+                Text("投屏方式", color = MinimalInk, fontWeight = FontWeight.Bold)
                 ConnectionModeSelector(
                     selected = mode,
                     enabled = !running && !preparing,
@@ -870,17 +819,15 @@ internal fun ProjectionPage(
                     },
                 )
                 AccessUrlCard(mode = mode, running = running)
-                Text("状态 · ${ProjectionState.status}", color = Color(0xFF94A3B8), style = MaterialTheme.typography.bodySmall)
+                Text("状态 · ${ProjectionState.status}", color = MinimalSecondaryInk, style = MaterialTheme.typography.bodySmall)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Button(
                         modifier = Modifier.weight(1f),
                         enabled = selectedApp.installed && !running && !preparing,
                         onClick = {
                             when {
-                                !isPrivilegeServiceRunning() ->
-                                    Toast.makeText(context, "请先在“准备”页面完成 Stellar 环境配置", Toast.LENGTH_SHORT).show()
-                                !hasPrivilegePermission() ->
-                                    Shizuku.requestPermission(SHIZUKU_REQUEST_CODE)
+                                !daemonReady ->
+                                    Toast.makeText(context, "请先在“准备”页面激活内置虚拟屏服务", Toast.LENGTH_SHORT).show()
                                 mode == ConnectionMode.TESLA && !TeslaVirtualIpService.isReady() ->
                                     VpnService.prepare(context)?.let(vpnPermission::launch) ?: startSelectedProjection()
                                 else -> startSelectedProjection()
@@ -897,7 +844,7 @@ internal fun ProjectionPage(
         if (selectedApp.target == MapProjectionTarget.AMAP_AUTO) {
             GlassCard {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("高德快捷导航", color = Color.White, fontWeight = FontWeight.Bold)
+                    Text("高德快捷导航", color = MinimalInk, fontWeight = FontWeight.Bold)
                     Row {
                         Button(onClick = { sendAmapShortcut(context, 0) }) { Text("回家") }
                         Spacer(Modifier.width(12.dp))
@@ -906,6 +853,9 @@ internal fun ProjectionPage(
                 }
             }
         }
+        QuietSpeakerCard()
+        BluetoothAutoStartCard()
+        GitHubUpdateCard()
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
             TextButton(onClick = onOpenSponsorship) {
                 Text("喜欢特投屏？自愿赞助支持开发")
@@ -963,525 +913,143 @@ internal fun ProjectionPage(
 private fun UsageNoticeCard() {
     GlassCard {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("本软件永久免费", color = Color(0xFF8FE3B1), fontWeight = FontWeight.Bold)
-            Text("所有功能不限时、无需会员。赞助完全自愿，不影响任何功能。", color = Color(0xFFB8C7D9))
-        }
-    }
-}
-
-@Composable
-private fun CarPlayPage(
-    refreshTick: Int,
-) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var preparing by remember { mutableStateOf(false) }
-    var startJob by remember { mutableStateOf<Job?>(null) }
-    val installed = true
-    val anyProjectionRunning = ProjectionState.running.also { refreshTick }
-    val running = anyProjectionRunning &&
-        ProjectionState.currentActivityClassName == CARPLAY_HOST_ACTIVITY
-    var mode by remember { mutableStateOf(ConnectionMode.load(context)) }
-    val bluetoothPermissionReady = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
-        ContextCompat.checkSelfPermission(
-            context,
-            Manifest.permission.BLUETOOTH_CONNECT,
-        ) == PackageManager.PERMISSION_GRANTED
-    val bluetoothPermissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { }
-    val deviceReadiness = inspectCarPlayDevices(context, bluetoothPermissionReady, refreshTick)
-    val mfiTarget = AirPlayPersistence.loadMfiTarget(context).also { refreshTick }
-    val localIdentityPresent =
-        java.io.File(context.noBackupFilesDir, LocalMfiIdentityStore.FILE_NAME).isFile
-    val manualHotspotConfigured =
-        AirPlayPersistence.loadWirelessHotspotMode(context) == WirelessHotspotMode.MANUAL &&
-            AirPlayPersistence.loadManualHotspotSsid(context).isNotBlank()
-    val componentPermissionsReady = installed &&
-        requiredCarPlayPermissions(Build.VERSION.SDK_INT).all { permission ->
-            context.packageManager.checkPermission(
-                permission,
-                context.packageName,
-            ) == PackageManager.PERMISSION_GRANTED
-        }
-    val networkReady = isNetworkReady(context)
-    val checks = listOf(
-        SetupCheck(
-            title = "CarPlay 协议组件",
-            ready = installed,
-            detail = if (installed) {
-                "CarPlay 协议核心已内置，此页面使用无线 CarPlay"
-            } else {
-                "CarPlay 内置模块不可用"
-            },
-            actionText = if (!installed) "组件未安装" else null,
-        ),
-        SetupCheck(
-            title = "组件运行权限",
-            ready = componentPermissionsReady,
-            detail = when {
-                !installed -> "内置模块加载后检查定位、蓝牙、附近设备和麦克风权限"
-                componentPermissionsReady -> "定位、蓝牙、附近设备和麦克风权限均已允许"
-                else -> "请在手机端打开 CarPlay 组件并完成首次授权"
-            },
-            actionText = if (installed && !componentPermissionsReady) "打开组件" else null,
-            action = if (installed && !componentPermissionsReady) {
-                {
-                    context.startActivity(
-                        Intent().setClassName(context.packageName, CARPLAY_HOST_ACTIVITY),
-                    )
-                }
-            } else {
-                null
-            },
-        ),
-        SetupCheck(
-            title = "CarPlay 认证（${when (mfiTarget) {
-                MfiTarget.LOCAL -> "本地"
-                MfiTarget.USB_CH341 -> "USB"
-                MfiTarget.I2C -> "I2C"
-                MfiTarget.REMOTE -> "远程"
-            }}）",
-            ready = when (mfiTarget) {
-                MfiTarget.LOCAL -> localIdentityPresent
-                MfiTarget.USB_CH341 -> deviceReadiness.ch341Attached
-                MfiTarget.I2C -> false
-                MfiTarget.REMOTE -> AirPlayPersistence.loadRemoteMfiServer(context).isNotBlank()
-            },
-            detail = when {
-                mfiTarget == MfiTarget.LOCAL && localIdentityPresent ->
-                    "已导入本地认证身份；是否被 iPhone 接受仍需实际连接验证"
-                mfiTarget == MfiTarget.LOCAL ->
-                    "请自行准备有权使用的 identity.pk8 与 certificate.p7b，在 CarPlay 宿主设置中导入；或改选 USB 认证"
-                mfiTarget == MfiTarget.REMOTE ->
-                    "远程签名需要可用的认证服务器；请在 CarPlay 宿主设置中配置"
-                mfiTarget == MfiTarget.I2C ->
-                    "I2C 认证需连接可用的硬件协处理器并配置设备路径"
-                deviceReadiness.ch341Attached ->
-                    "已检测到 CH341 MFi/BAA 桥接器（VID 1A86 / PID 5512）"
-                deviceReadiness.usbDeviceCount > 0 ->
-                    "检测到 ${deviceReadiness.usbDeviceCount} 个 USB 设备，但未发现配置的 CH341"
-                else -> "未检测到 CH341 MFi/BAA 桥接器；无线本地认证无需插入"
-            },
-        ),
-        SetupCheck(
-            title = "蓝牙连接",
-            ready = deviceReadiness.bluetoothConnected,
-            detail = when {
-                !bluetoothPermissionReady -> "需要特投屏蓝牙权限才能检查连接状态"
-                !deviceReadiness.bluetoothEnabled -> "蓝牙尚未开启"
-                deviceReadiness.bluetoothConnected -> "检测到蓝牙音频或 GATT 连接，不代表 CarPlay 会话已建立"
-                deviceReadiness.bluetoothBondedCount > 0 ->
-                    "已有 ${deviceReadiness.bluetoothBondedCount} 个配对设备，等待 iPhone 建立连接"
-                else -> "尚未与 iPhone 配对"
-            },
-            actionText = when {
-                !bluetoothPermissionReady -> "授权检查"
-                !deviceReadiness.bluetoothEnabled || deviceReadiness.bluetoothBondedCount == 0 ->
-                    "蓝牙设置"
-                else -> null
-            },
-            action = when {
-                !bluetoothPermissionReady -> {
-                    {
-                        bluetoothPermissionLauncher.launch(Manifest.permission.BLUETOOTH_CONNECT)
-                    }
-                }
-                !deviceReadiness.bluetoothEnabled || deviceReadiness.bluetoothBondedCount == 0 -> {
-                    {
-                        context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
-                    }
-                }
-                else -> null
-            },
-        ),
-        SetupCheck(
-            title = "网络与热点",
-            ready = if (mode == ConnectionMode.TESLA) manualHotspotConfigured else networkReady,
-            detail = when {
-                mode == ConnectionMode.TESLA && !manualHotspotConfigured ->
-                    "Tesla 模式必须在 CarPlay 设置中选择手动热点，并填写手机热点的 SSID、密码和加密方式；否则不会启动连接"
-                mode == ConnectionMode.TESLA && !TeslaVirtualIpService.isReady() ->
-                    "手动热点已配置；启动投屏时才会准备手机热点与 Tesla 固定地址"
-                mode == ConnectionMode.TESLA ->
-                    "手动热点已配置；固定地址就绪不代表热点或 iPhone 已连接"
-                networkReady -> "当前网络可用；局域网模式可选 CarPlay P2P 热点"
-                else -> "请连接局域网，再启动 CarPlay"
-            },
-            actionText = if (mode == ConnectionMode.TESLA && !manualHotspotConfigured) {
-                "配置 CarPlay"
-            } else if (!networkReady) "网络设置" else null,
-            action = if (mode == ConnectionMode.TESLA && !manualHotspotConfigured) {
-                {
-                    context.startActivity(
-                        Intent().setClassName(context.packageName, CARPLAY_HOST_ACTIVITY),
-                    )
-                }
-            } else if (!networkReady) {
-                { context.startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS)) }
-            } else {
-                null
-            },
-        ),
-    )
-    val carPlayApp = remember(installed) {
-        ProjectionAppChoice(
-            displayName = "CarPlay",
-            packageName = context.packageName,
-            installed = installed,
-            badge = "C",
-            activityClassName = CARPLAY_HOST_ACTIVITY,
-        )
-    }
-
-    fun startCarPlayProjection() {
-        if (preparing) return
-        if (!installed) {
-            Toast.makeText(context, "CarPlay 内置模块不可用", Toast.LENGTH_SHORT).show()
-            return
-        }
-        preparing = true
-        startJob = scope.launch {
-            try {
-                if (ProjectionState.running) {
-                    ProjectionService.stop(context)
-                    withTimeout(5_000) { while (ProjectionState.running) delay(50) }
-                }
-                awaitProjectionNetwork(context, mode)
-                startProjection(context, mode, carPlayApp)
-            } catch (error: kotlinx.coroutines.TimeoutCancellationException) {
-                Toast.makeText(context, "停止原投屏超时，请重试", Toast.LENGTH_LONG).show()
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Exception) {
-                Toast.makeText(context, "CarPlay 启动失败：${error.rootMessage()}", Toast.LENGTH_LONG).show()
-            } finally {
-                preparing = false
-            }
-        }
-    }
-
-    val vpnPermission = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartActivityForResult(),
-    ) { result ->
-        if (result.resultCode != Activity.RESULT_OK) {
-            Toast.makeText(context, "Tesla 网络授权未完成", Toast.LENGTH_SHORT).show()
-        } else {
-            startCarPlayProjection()
-        }
-    }
-
-    PageLayout(title = "CarPlay") {
-        UsageNoticeCard()
-        HeroCard(
-            eyebrow = if (running) "CARPLAY LIVE" else "CARPLAY HOST",
-            title = when {
-                !installed -> "CarPlay 内置模块不可用"
-                running -> "CarPlay 已进入车机虚拟屏"
-                anyProjectionRunning -> "其他投屏正在运行"
-                else -> "准备无线 CarPlay 与 iPhone 连接"
-            },
-            body = "CarPlay 画面、连接状态和设置界面会显示在车机浏览器中，并支持浏览器触控。",
-        )
-        checks.forEach { check ->
-            SetupStatusCard(check)
-        }
-        GlassCard {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("投屏方式", color = Color.White, fontWeight = FontWeight.Bold)
-                ConnectionModeSelector(
-                    selected = mode,
-                    enabled = !anyProjectionRunning && !preparing,
-                    onSelect = {
-                        mode = it
-                        ConnectionMode.save(context, it)
-                    },
-                )
-                AccessUrlCard(mode = mode, running = anyProjectionRunning)
-                Text(
-                    "状态 · ${ProjectionState.status}",
-                    color = Color(0xFF94A3B8),
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(
-                        modifier = Modifier.weight(1f),
-                        enabled = installed && !running && !preparing,
-                        onClick = {
-                            if (anyProjectionRunning) {
-                                startCarPlayProjection()
-                            } else when {
-                                !isPrivilegeServiceRunning() ->
-                                    Toast.makeText(
-                                        context,
-                                        "请先在“准备”页面完成 Stellar 环境配置",
-                                        Toast.LENGTH_SHORT,
-                                    ).show()
-                                !hasPrivilegePermission() ->
-                                    Shizuku.requestPermission(SHIZUKU_REQUEST_CODE)
-                                mode == ConnectionMode.TESLA &&
-                                    !TeslaVirtualIpService.isReady() ->
-                                    VpnService.prepare(context)?.let(vpnPermission::launch)
-                                        ?: startCarPlayProjection()
-                                else -> startCarPlayProjection()
-                            }
-                        },
-                    ) {
-                        Text(
-                            when {
-                                anyProjectionRunning -> "切换到 CarPlay"
-                                else -> "免费启动 CarPlay"
-                            },
-                        )
-                    }
-                    OutlinedButton(
-                        enabled = anyProjectionRunning || preparing,
-                        onClick = {
-                            startJob?.cancel()
-                            ProjectionService.stop(context)
-                        },
-                    ) {
-                        Text("停止")
-                    }
-                }
-                OutlinedButton(
-                    modifier = Modifier.fillMaxWidth(),
-                    enabled = installed && !anyProjectionRunning && !preparing,
-                    onClick = {
-                        context.startActivity(
-                            Intent().setClassName(context.packageName, CARPLAY_HOST_ACTIVITY),
-                        )
-                    },
-                ) {
-                    Text("在手机上配置认证与连接")
-                }
-            }
-        }
-        GlassCard {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("使用说明", color = Color.White, fontWeight = FontWeight.Bold)
-                Text(
-                    "1. CarPlay 免费使用；本地认证请自行准备有权使用的 identity.pk8 私钥与匹配的 certificate.p7b 证书，在手机端配置认证与连接中依次导入；或改选 USB/远程认证，并完成蓝牙、定位和麦克风授权。\n" +
-                        "2. Tesla 模式须在 CarPlay 设置选择手动热点并填写手机当前热点信息。\n" +
-                        "3. 与 iPhone 配对后，在车机浏览器打开上方地址；设置页和 CarPlay 画面均可触控。",
-                    color = Color(0xFFB8C7D9),
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun AirPlayPage(
-    refreshTick: Int,
-) {
-    val context = LocalContext.current
-    val receiverRunning = AirPlayProjectionState.receiverRunning.also { refreshTick }
-    val connected = AirPlayProjectionState.connected.also { refreshTick }
-    val browserRunning = AirPlayProjectionState.browserProjectionRunning.also { refreshTick }
-    var mode by remember { mutableStateOf(ConnectionMode.load(context)) }
-    var preparingBrowser by remember { mutableStateOf(false) }
-    var awaitingVpnPermission by remember { mutableStateOf(false) }
-    var startRequested by remember { mutableStateOf(false) }
-    var preparationError by remember { mutableStateOf<String?>(null) }
-    var browserPreparation by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
-    val pageScope = rememberCoroutineScope()
-
-    fun beginBrowserProjection() {
-        if (preparingBrowser || AirPlayProjectionState.browserProjectionRunning || !startRequested) return
-        preparingBrowser = true
-        browserPreparation = pageScope.launch {
-            var startedVpn = false
-            var handedOff = false
-            try {
-                startedVpn = awaitProjectionNetwork(context, mode)
-                AirPlayProjectionService.startBrowserProjection(context, mode)
-                handedOff = true
-            } catch (error: kotlinx.coroutines.CancellationException) {
-                throw error
-            } catch (error: Exception) {
-                preparationError = error.rootMessage()
-                Toast.makeText(context, error.rootMessage(), Toast.LENGTH_LONG).show()
-            } finally {
-                if (startedVpn && !handedOff) TeslaVirtualIpService.stop(context)
-                preparingBrowser = false
-            }
-        }
-    }
-
-    val vpnPermission = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        awaitingVpnPermission = false
-        if (result.resultCode != Activity.RESULT_OK) {
-            preparationError = "Tesla 网络授权未完成，可重试或停止后切换局域网模式"
-            Toast.makeText(context, "Tesla 网络授权未完成", Toast.LENGTH_SHORT).show()
-        } else if (startRequested) {
-            beginBrowserProjection()
-        }
-    }
-
-    fun prepareProjection() {
-        if (preparingBrowser || awaitingVpnPermission || AirPlayProjectionState.browserProjectionRunning) return
-        startRequested = true
-        preparationError = null
-        try {
-            AirPlayProjectionService.startReceiver(context)
-            val intent = if (mode == ConnectionMode.TESLA && !TeslaVirtualIpService.isReady()) {
-                VpnService.prepare(context)
-            } else null
-            if (intent != null) {
-                awaitingVpnPermission = true
-                vpnPermission.launch(intent)
-            } else {
-                beginBrowserProjection()
-            }
-        } catch (error: Exception) {
-            awaitingVpnPermission = false
-            preparationError = error.rootMessage()
-            Toast.makeText(context, error.rootMessage(), Toast.LENGTH_LONG).show()
-        }
-    }
-
-    LaunchedEffect(Unit) { prepareProjection() }
-
-    PageLayout(title = "AirPlay") {
-        UsageNoticeCard()
-        HeroCard(
-            eyebrow = if (browserRunning && connected) "LIVE" else if (browserRunning) "READY" else "AIRPLAY",
-            title = when {
-                browserRunning && connected -> "AirPlay 已连接，自动显示到车机"
-                browserRunning -> "已就绪，选择本机 AirPlay 即可显示"
-                preparingBrowser || awaitingVpnPermission -> "正在准备 AirPlay 浏览器入口"
-                receiverRunning -> "等待 iPhone、iPad 或 Mac 连接"
-                else -> "开启 AirPlay 屏幕镜像"
-            },
-        )
-        GlassCard {
-            Text("车机浏览器", color = Color.White, fontWeight = FontWeight.Bold)
-            if (browserRunning) AirPlayAccessUrlCard(mode, true)
+            Text("永久免费 · 极简专注", color = MinimalSuccess, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleSmall)
             Text(
-                "状态 · ${preparationError ?: AirPlayProjectionState.status}",
-                color = Color(0xFFB8C7D9),
-            )
-            Text(
-                "可先在车机打开浏览器地址，无需等待发送设备。连接后自动显示，断开后保持入口并等待重连；永久免费、不限时。",
-                color = Color(0xFF94A3B8),
+                "所有投屏功能不限时、无需会员。赞助完全自愿，不影响任何功能。",
+                color = MinimalSecondaryInk,
                 style = MaterialTheme.typography.bodySmall,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(
-                    modifier = Modifier.weight(1f),
-                    enabled = !browserRunning && !preparingBrowser && !awaitingVpnPermission,
-                    onClick = { prepareProjection() },
-                ) {
-                    Text(if (preparingBrowser || awaitingVpnPermission) "正在准备…" else "开启接收与浏览器")
-                }
-                OutlinedButton(
-                    enabled = receiverRunning || browserRunning || preparingBrowser || awaitingVpnPermission,
-                    onClick = {
-                        startRequested = false
-                        browserPreparation?.cancel()
-                        AirPlayProjectionService.stopReceiver(context)
-                    },
-                ) {
-                    Text("停止全部")
-                }
-            }
         }
-        GlassCard {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("发送设备选择此接收器", color = Color.White, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun QuietSpeakerCard() {
+    val context = LocalContext.current
+    var enabled by remember { mutableStateOf(QuietSpeakerPrefs.isEnabled(context)) }
+    GlassCard {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("投屏静音手机外放", color = MinimalInk, fontWeight = FontWeight.SemiBold)
                 Text(
-                    AirPlayProjectionState.receiverName,
-                    color = Color(0xFF7DD3FC),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    if (receiverRunning) {
-                        if (AirPlayProjectionState.pairingCode != null) {
-                            "请在发送设备输入下方验证码"
-                        } else if (connected) {
-                            "${AirPlayProjectionState.senderName ?: "AirPlay 设备"} 已连接"
-                        } else {
-                            "在 iPhone、iPad 控制中心或 Mac 屏幕镜像中选择此设备"
-                        }
-                    } else {
-                        "接收器尚未启动，请查看上方状态或点击重新开启"
-                    },
-                    color = Color(0xFFB8C7D9),
+                    "未连蓝牙/耳机时自动静音手机扬声器；连接特斯拉蓝牙音频时自动放行，退出投屏恢复原音量。",
+                    color = MinimalSecondaryInk,
                     style = MaterialTheme.typography.bodySmall,
                 )
-                AirPlayProjectionState.pairingCode?.let { code ->
+            }
+            Spacer(Modifier.width(12.dp))
+            Switch(
+                checked = enabled,
+                onCheckedChange = { checked ->
+                    enabled = checked
+                    QuietSpeakerPrefs.setEnabled(context, checked)
+                    ProjectionService.syncQuietSpeaker()
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun GitHubUpdateCard() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var checking by remember { mutableStateOf(false) }
+    var downloading by remember { mutableStateOf(false) }
+    var progress by remember { mutableIntStateOf(0) }
+    var statusText by remember { mutableStateOf("当前版本 v${BuildConfig.VERSION_NAME} · GitHub Release 自动更新") }
+    var updateInfo by remember { mutableStateOf<GitHubReleaseInfo?>(null) }
+
+    GlassCard {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("版本与更新", color = MinimalInk, fontWeight = FontWeight.SemiBold)
+                    Text(statusText, color = MinimalSecondaryInk, style = MaterialTheme.typography.bodySmall)
+                }
+                OutlinedButton(
+                    enabled = !checking && !downloading,
+                    onClick = {
+                        checking = true
+                        statusText = "正在检查 GitHub 最新版本…"
+                        scope.launch {
+                            val result = GitHubUpdateManager.checkForUpdate(BuildConfig.VERSION_NAME)
+                            checking = false
+                            when (result) {
+                                is UpdateCheckResult.UpdateAvailable -> {
+                                    updateInfo = result.release
+                                    statusText = "发现新版本 ${result.release.tagName}（当前 v${BuildConfig.VERSION_NAME}）"
+                                }
+                                is UpdateCheckResult.UpToDate -> {
+                                    updateInfo = null
+                                    statusText = "已是最新版本 v${result.currentVersion}"
+                                }
+                                is UpdateCheckResult.Error -> {
+                                    statusText = "检查失败：${result.message}"
+                                }
+                            }
+                        }
+                    },
+                ) {
+                    Text(if (checking) "检查中…" else "检查更新")
+                }
+            }
+            val pending = updateInfo
+            if (pending != null) {
+                if (pending.releaseNotes.isNotBlank()) {
                     Text(
-                        code,
-                        color = Color(0xFFFDE68A),
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.Black,
-                        textAlign = TextAlign.Center,
+                        pending.releaseNotes.take(280),
+                        color = MinimalSecondaryInk,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                if (downloading) {
+                    LinearProgressIndicator(
+                        progress = { (progress.coerceIn(0, 100)) / 100f },
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
+                Button(
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !downloading && pending.apkDownloadUrl != null,
+                    onClick = {
+                        downloading = true
+                        progress = 0
+                        statusText = "正在下载 ${pending.tagName}…"
+                        scope.launch {
+                            val downloadResult = GitHubUpdateManager.downloadApk(context, pending) { pct ->
+                                progress = pct
+                            }
+                            downloading = false
+                            downloadResult.onSuccess { apkFile ->
+                                statusText = "下载完成，正在拉起安装…"
+                                runCatching {
+                                    if (!GitHubUpdateManager.installApk(context, apkFile)) {
+                                        statusText = "请授予安装未知应用权限后重试"
+                                    }
+                                }.onFailure { err ->
+                                    statusText = "无法拉起安装：${err.rootMessage()}"
+                                }
+                            }.onFailure { err ->
+                                statusText = "下载失败：${err.rootMessage()}"
+                            }
+                        }
+                    },
+                ) {
+                    Text(if (downloading) "下载中 $progress%" else "下载并安装 ${pending.tagName}")
+                }
             }
         }
-        GlassCard {
-            Text("网络设置", color = Color.White, fontWeight = FontWeight.Bold)
-            ConnectionModeSelector(
-                selected = mode,
-                enabled = !receiverRunning && !browserRunning && !preparingBrowser && !awaitingVpnPermission,
-                onSelect = {
-                    mode = it
-                    ConnectionMode.save(context, it)
-                },
-            )
-            Text(
-                if (mode == ConnectionMode.TESLA) {
-                    "发送设备和车机需连接手机热点。VPN 固定地址不等于热点已开启；更改连接方式前请先停止全部。"
-                } else {
-                    "发送设备、此手机和车机浏览器需连接同一局域网；更改连接方式前请先停止全部。"
-                },
-                color = Color(0xFFB8C7D9),
-            )
-            OutlinedButton(
-                onClick = {
-                    context.startActivity(Intent(
-                        if (mode == ConnectionMode.TESLA) Settings.ACTION_WIRELESS_SETTINGS
-                        else Settings.ACTION_WIFI_SETTINGS,
-                    ))
-                },
-            ) { Text("打开网络设置") }
-        }
-        GlassCard {
-            Text(
-                "AirPlay 支持 iPhone、iPad 和 Mac 屏幕镜像，无需 Stellar/Shizuku。镜像为单向显示，不能反控发送设备；浏览器显示声音按钮后可点击播放。",
-                color = Color(0xFF94A3B8),
-                style = MaterialTheme.typography.bodySmall,
-            )
-        }
     }
 }
-
-@Composable
-private fun AirPlayAccessUrlCard(mode: ConnectionMode, running: Boolean) {
-    val url = AirPlayProjectionState.accessUrl ?: defaultAccessUrl(mode)
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(Color(0x661E3A5F))
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        Text("浏览器地址", color = Color(0xFFB8C7D9), style = MaterialTheme.typography.labelMedium)
-        Text(url, color = Color(0xFF7DD3FC), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        Text(
-            if (running) "可立即在车机浏览器打开，无需先连接 AirPlay 设备" else "浏览器入口准备中",
-            color = Color(0xFFB8C7D9),
-            style = MaterialTheme.typography.bodySmall,
-        )
-    }
-}
-
 @Composable
 private fun AppGrid(
     apps: List<ProjectionAppChoice>,
@@ -1501,11 +1069,11 @@ private fun AppGrid(
                         modifier = Modifier
                             .weight(1f)
                             .border(
-                                width = 1.dp,
+                                width = if (selected) 1.5.dp else 1.dp,
                                 color = when {
-                                    selected -> Color(0xFF38BDF8)
-                                    app.installed -> Color.White.copy(alpha = 0.08f)
-                                    else -> Color.White.copy(alpha = 0.04f)
+                                    selected -> MinimalAccent
+                                    app.installed -> MinimalCardBorder
+                                    else -> MinimalCardBorder
                                 },
                                 shape = RoundedCornerShape(14.dp),
                             )
@@ -1513,9 +1081,9 @@ private fun AppGrid(
                         shape = RoundedCornerShape(14.dp),
                         colors = CardDefaults.cardColors(
                             containerColor = when {
-                                selected -> Color(0x3328A5E5)
-                                app.installed -> Color(0x99111827)
-                                else -> Color(0x66111827)
+                                selected -> MinimalAccent.copy(alpha = 0.08f)
+                                app.installed -> MinimalContainer
+                                else -> MinimalCanvas
                             },
                         ),
                     ) {
@@ -1531,7 +1099,7 @@ private fun AppGrid(
                             Spacer(Modifier.size(4.dp))
                             Text(
                                 app.displayName,
-                                color = if (app.installed) Color.White else Color(0xFF64748B),
+                                color = if (app.installed) MinimalInk else MinimalSecondaryInk,
                                 style = MaterialTheme.typography.bodySmall,
                                 textAlign = TextAlign.Center,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
@@ -1651,9 +1219,9 @@ private fun ConnectionModeSelector(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(Color(0x99111827))
-            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(14.dp))
+            .background(MinimalContainer)
+            .border(1.dp, MinimalCardBorder, RoundedCornerShape(14.dp))
             .padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -1662,23 +1230,393 @@ private fun ConnectionModeSelector(
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(if (active) Color(0xFF0EA5E9) else Color.Transparent)
+                    .clip(RoundedCornerShape(11.dp))
+                    .background(if (active) MinimalCard else Color.Transparent)
+                    .border(
+                        width = if (active) 1.dp else 0.dp,
+                        color = if (active) MinimalCardBorder else Color.Transparent,
+                        shape = RoundedCornerShape(11.dp),
+                    )
                     .clickable(enabled = enabled) { onSelect(mode) }
                     .padding(vertical = 10.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     if (mode == ConnectionMode.TESLA) "Tesla 固定地址" else "局域网地址",
-                    color = if (active) Color.White else Color(0xFFB8C7D9),
-                    fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                    color = if (active) MinimalAccent else MinimalSecondaryInk,
+                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                     textAlign = TextAlign.Center,
                 )
             }
         }
     }
     if (!enabled) {
-        Text("运行中不可切换连接方式", color = Color(0xFF94A3B8), style = MaterialTheme.typography.bodySmall)
+        Text("运行中不可切换连接方式", color = MinimalSecondaryInk, style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+@Composable
+private fun BluetoothAutoStartCard() {
+    val context = LocalContext.current
+    var config by remember { mutableStateOf(BluetoothAutoStartPrefs.load(context)) }
+    var showPicker by remember { mutableStateOf(false) }
+    var bondedDevices by remember { mutableStateOf<List<PairedBluetoothDevice>>(emptyList()) }
+
+    fun openDevicePicker() {
+        bondedDevices = BluetoothAutoStartPrefs.listBondedDevices(context)
+        showPicker = true
+    }
+
+    val btPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            openDevicePicker()
+        } else {
+            Toast.makeText(context, "需要蓝牙权限以读取已配对的车机设备", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun requestOrOpenPicker() {
+        if (BluetoothAutoStartPrefs.hasBluetoothConnectPermission(context)) {
+            openDevicePicker()
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            btPermissionLauncher.launch(Manifest.permission.BLUETOOTH_CONNECT)
+        }
+    }
+
+    fun persist(updated: BluetoothAutoStartConfig) {
+        config = updated
+        BluetoothAutoStartPrefs.save(context, updated)
+    }
+
+    GlassCard {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("上车蓝牙自动启停", color = MinimalInk, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        text = if (config.deviceName != null) {
+                            "已绑定：${config.deviceName}"
+                        } else {
+                            "连上车机蓝牙自动开投，下车断开自动停"
+                        },
+                        color = MinimalSecondaryInk,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                Switch(
+                    checked = config.enabled,
+                    onCheckedChange = { checked ->
+                        if (checked && config.deviceAddress == null) {
+                            requestOrOpenPicker()
+                        } else {
+                            persist(config.copy(enabled = checked))
+                        }
+                    },
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                OutlinedButton(
+                    modifier = Modifier.weight(1f),
+                    onClick = { requestOrOpenPicker() },
+                ) {
+                    Text(if (config.deviceAddress == null) "选择车机蓝牙" else "更换车机蓝牙")
+                }
+                if (config.deviceAddress != null) {
+                    TextButton(
+                        onClick = {
+                            persist(
+                                config.copy(
+                                    enabled = false,
+                                    deviceAddress = null,
+                                    deviceName = null,
+                                ),
+                            )
+                        },
+                    ) {
+                        Text("清除", color = Color(0xFF94A3B8))
+                    }
+                }
+            }
+            if (config.deviceAddress != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "蓝牙断开 ${config.disconnectGraceSeconds} 秒后自动停止",
+                        color = MinimalSecondaryInk,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Switch(
+                        checked = config.autoStopOnDisconnect,
+                        onCheckedChange = { checked ->
+                            persist(config.copy(autoStopOnDisconnect = checked))
+                        },
+                    )
+                }
+            }
+        }
+    }
+
+    if (showPicker) {
+        AlertDialog(
+            onDismissRequest = { showPicker = false },
+            title = { Text("选择车机蓝牙设备") },
+            text = {
+                if (bondedDevices.isEmpty()) {
+                    Text("未检测到已配对蓝牙设备，请先在系统蓝牙中配对您的车机（如 Tesla Model 3/Y）。")
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 320.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        bondedDevices.forEach { device ->
+                            val selected = device.address.equals(config.deviceAddress, ignoreCase = true)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(
+                                        if (selected) MinimalAccent.copy(alpha = 0.12f)
+                                        else MinimalContainer,
+                                    )
+                                    .clickable {
+                                        persist(
+                                            config.copy(
+                                                enabled = true,
+                                                deviceAddress = device.address,
+                                                deviceName = device.name,
+                                            ),
+                                        )
+                                        showPicker = false
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = device.name,
+                                        color = MinimalInk,
+                                        fontWeight = FontWeight.Medium,
+                                    )
+                                    Text(
+                                        text = device.address,
+                                        color = MinimalSecondaryInk,
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
+                                }
+                                if (selected) {
+                                    Text("已选", color = MinimalAccent, style = MaterialTheme.typography.labelMedium)
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showPicker = false }) {
+                    Text("关闭")
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun VirtualTouchpadCard(
+    ready: Boolean,
+    pipReady: Boolean,
+    onSwipe: (SwipeDirection, Boolean) -> Boolean,
+) {
+    val haptic = LocalHapticFeedback.current
+    val thresholdPx = with(LocalDensity.current) { 42.dp.toPx() }
+    var targetPip by remember { mutableStateOf(false) }
+    var feedbackLabel by remember { mutableStateOf<String?>(null) }
+    var feedbackSeq by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(pipReady) {
+        targetPip = pipReady
+    }
+
+    LaunchedEffect(feedbackSeq) {
+        if (feedbackSeq == 0) return@LaunchedEffect
+        delay(900)
+        feedbackLabel = null
+    }
+
+    fun triggerSwipe(direction: SwipeDirection) {
+        val usePip = pipReady && targetPip
+        if (!usePip && !ready) return
+        if (onSwipe(direction, usePip)) {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            feedbackLabel = "${direction.arrow} ${direction.label}"
+            feedbackSeq++
+        }
+    }
+
+    GlassCard {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("虚拟屏触摸板", color = MinimalInk, fontWeight = FontWeight.SemiBold)
+                if (pipReady) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        TouchpadTargetChip(
+                            label = "主屏",
+                            selected = !targetPip,
+                            onClick = { targetPip = false },
+                        )
+                        TouchpadTargetChip(
+                            label = "悬浮窗",
+                            selected = targetPip,
+                            onClick = { targetPip = true },
+                        )
+                    }
+                } else {
+                    Text(
+                        text = when {
+                            !ready -> "等待虚拟屏就绪"
+                            feedbackLabel != null -> "已发送 $feedbackLabel"
+                            else -> "支持上下左右滑动"
+                        },
+                        color = if (feedbackLabel != null) MinimalSuccess else MinimalSecondaryInk,
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(260.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(MinimalContainer)
+                    .border(
+                        width = 1.dp,
+                        color = if (feedbackLabel != null) MinimalAccent else MinimalCardBorder,
+                        shape = RoundedCornerShape(16.dp),
+                    )
+                    .pointerInput(ready, pipReady, targetPip, thresholdPx) {
+                        if (!ready && !pipReady) return@pointerInput
+                        var totalDx = 0f
+                        var totalDy = 0f
+                        detectDragGestures(
+                            onDragStart = {
+                                totalDx = 0f
+                                totalDy = 0f
+                            },
+                            onDragEnd = {
+                                SwipeDirection.classify(totalDx, totalDy, thresholdPx)
+                                    ?.let(::triggerSwipe)
+                                totalDx = 0f
+                                totalDy = 0f
+                            },
+                            onDragCancel = {
+                                totalDx = 0f
+                                totalDy = 0f
+                            },
+                            onDrag = { change, dragAmount ->
+                                change.consume()
+                                totalDx += dragAmount.x
+                                totalDy += dragAmount.y
+                            },
+                        )
+                    }
+                    .padding(16.dp),
+            ) {
+                Text(
+                    "↑ 上滑",
+                    color = Color(0x887DD3FC),
+                    style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.align(Alignment.TopCenter),
+                )
+                Text(
+                    "↓ 下滑",
+                    color = Color(0x887DD3FC),
+                    style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                )
+                Text(
+                    "← 左滑",
+                    color = Color(0x887DD3FC),
+                    style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.align(Alignment.CenterStart),
+                )
+                Text(
+                    "右滑 →",
+                    color = Color(0x887DD3FC),
+                    style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.align(Alignment.CenterEnd),
+                )
+                Column(
+                    modifier = Modifier.align(Alignment.Center),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = feedbackLabel ?: if (pipReady && targetPip) "在此区域滑动遥控悬浮窗" else "在此区域滑动遥控车机",
+                        color = if (feedbackLabel != null) MinimalAccent else MinimalInk,
+                        style = if (feedbackLabel != null) {
+                            MaterialTheme.typography.headlineSmall
+                        } else {
+                            MaterialTheme.typography.titleMedium
+                        },
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    if (feedbackLabel == null) {
+                        Text(
+                            text = "单指上下左右轻划即可发送指令",
+                            color = MinimalSecondaryInk,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TouchpadTargetChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(if (selected) MinimalAccent.copy(alpha = 0.12f) else MinimalContainer)
+            .border(
+                width = 1.dp,
+                color = if (selected) MinimalAccent else MinimalCardBorder,
+                shape = RoundedCornerShape(999.dp),
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+    ) {
+        Text(
+            text = label,
+            color = if (selected) MinimalAccent else MinimalSecondaryInk,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+        )
     }
 }
 
@@ -1687,319 +1625,72 @@ private fun AccessUrlCard(
     mode: ConnectionMode,
     running: Boolean,
 ) {
-    val url = ProjectionState.accessUrl ?: defaultAccessUrl(mode)
+    val lanIpv4 by produceState<String?>(initialValue = null, key1 = mode, key2 = running) {
+        if (mode != ConnectionMode.LAN) {
+            value = null
+            return@produceState
+        }
+        while (true) {
+            value = withContext(Dispatchers.IO) { LocalProjectionServer.resolveLocalLanIpv4() }
+            delay(2_000)
+        }
+    }
+    val url = ProjectionState.accessUrl ?: defaultAccessUrl(mode, lanIpv4)
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .background(Color(0x661E3A5F))
+            .background(MinimalContainer)
+            .border(1.dp, MinimalCardBorder, RoundedCornerShape(14.dp))
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Text("浏览器地址", color = Color(0xFFB8C7D9), style = MaterialTheme.typography.labelMedium)
-        Text(url, color = Color(0xFF7DD3FC), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text("浏览器地址", color = MinimalSecondaryInk, style = MaterialTheme.typography.labelMedium)
+        Text(url, color = MinimalAccent, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Text(
             if (running) {
                 "在 Tesla 浏览器打开此地址"
             } else {
                 "默认端口 8080"
             },
-            color = Color(0xFFB8C7D9),
+            color = MinimalSecondaryInk,
             style = MaterialTheme.typography.bodySmall,
         )
     }
 }
 
 @Composable
-internal fun SponsorshipPage() {
-    val context = LocalContext.current
-    val client = remember { SponsorshipClient(context) }
-    val scope = rememberCoroutineScope()
-    var options by remember { mutableStateOf(SPONSORSHIP_OPTIONS) }
-    var sponsorshipAvailable by remember { mutableStateOf(false) }
-    var loading by remember { mutableStateOf(false) }
-    var creatingOrder by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf<String?>(null) }
-    var checkout by remember { mutableStateOf<SponsorshipCheckout?>(null) }
-    var selectedSponsorship by remember { mutableStateOf<SponsorshipOption?>(null) }
-    var pendingCheckout by remember { mutableStateOf<SponsorshipCheckout?>(null) }
-    val pendingOrderNo = pendingCheckout?.orderNo
-    var confirmingPayment by remember { mutableStateOf(false) }
-    var paymentConfirmed by remember { mutableStateOf(false) }
-
-    fun loadOptions() {
-        if (loading) return
-        scope.launch {
-            loading = true
-            sponsorshipAvailable = false
-            when (val result = client.loadOptions()) {
-                is Result.Success -> {
-                    options = result.data
-                    sponsorshipAvailable = true
-                    message = null
-                }
-                is Result.Error -> message = "支付宝在线赞助暂不可用：${result.message}。仍可选择金额，使用微信扫码赞助；不影响任何免费功能。"
-                Result.Loading -> Unit
-            }
-            loading = false
-        }
-    }
-
-    fun confirmPayment(orderNo: String) {
-        if (confirmingPayment || paymentConfirmed) return
-        scope.launch {
-            confirmingPayment = true
-            when (val result = client.refreshOrder(orderNo)) {
-                is Result.Success -> if (result.data) {
-                    paymentConfirmed = true
-                    checkout = null
-                    pendingCheckout = null
-                    message = "赞助已确认，感谢你支持特投屏持续开发！"
-                } else {
-                    message = "支付平台尚未确认，请稍后刷新；这不影响免费使用。"
-                }
-                is Result.Error -> message = "暂未确认赞助：${result.message}"
-                Result.Loading -> Unit
-            }
-            confirmingPayment = false
-        }
-    }
-
-    fun createSponsorshipOrder(option: SponsorshipOption) {
-        if (creatingOrder || !sponsorshipAvailable || pendingOrderNo != null) return
-        selectedSponsorship = null
-        creatingOrder = true
-        paymentConfirmed = false
-        scope.launch {
-            message = when (val result = client.createOrder(option.code)) {
-                is Result.Success -> {
-                    checkout = result.data
-                    pendingCheckout = result.data
-                    "感谢支持！可在支付页自愿完成赞助，也可直接关闭。"
-                }
-                is Result.Error -> result.message
-                Result.Loading -> null
-            }
-            creatingOrder = false
-        }
-    }
-
-    LaunchedEffect(Unit) { loadOptions() }
-    LaunchedEffect(checkout?.orderNo) {
-        val activeOrder = checkout?.orderNo ?: return@LaunchedEffect
-        repeat(PAYMENT_CONFIRMATION_ATTEMPTS) {
-            delay(PAYMENT_CONFIRMATION_INTERVAL_MS)
-            when (val result = client.refreshOrder(activeOrder)) {
-                is Result.Success -> if (result.data) {
-                    paymentConfirmed = true
-                    checkout = null
-                    pendingCheckout = null
-                    message = "赞助已确认，感谢你支持特投屏持续开发！"
-                    return@LaunchedEffect
-                }
-                is Result.Error -> {
-                    message = "暂未确认赞助：${result.message}，可稍后手动刷新。"
-                    return@LaunchedEffect
-                }
-                Result.Loading -> Unit
-            }
-        }
-        message = "自动查询已结束，可关闭支付页后手动刷新赞助状态。"
-    }
-
-    PageLayout(title = "赞助") {
-        UsageNoticeCard()
-        HeroCard(
-            eyebrow = "THANK YOU",
-            title = "喜欢特投屏？欢迎自愿赞助",
-            body = "与 CP搭子使用同一收款渠道。选择 5、15、25、55 元，可用微信扫码赞助或支付宝在线支付。赞助完全自愿，不赞助同样能无限时使用全部功能。",
-        )
-        options.forEach { option ->
-            Button(
-                enabled = !creatingOrder && pendingOrderNo == null,
-                onClick = { selectedSponsorship = option },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text("自愿赞助 · ¥${option.priceCents / 100}")
-            }
-        }
-        message?.let { Text(it, color = Color(0xFFB8C7D9)) }
-        OutlinedButton(
-            enabled = !loading && !confirmingPayment && !creatingOrder,
-            onClick = { pendingOrderNo?.let(::confirmPayment) ?: loadOptions() },
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text(if (loading || confirmingPayment) "正在查询…" else if (pendingOrderNo != null) "刷新赞助状态" else "刷新赞助选项")
-        }
-        pendingOrderNo?.let { orderNo ->
-            Text("待确认订单：$orderNo", color = Color(0xFF94A3B8), style = MaterialTheme.typography.bodySmall)
-            OutlinedButton(
-                enabled = !confirmingPayment,
-                onClick = { checkout = pendingCheckout },
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text("继续支付这笔赞助") }
-            TextButton(
-                enabled = !confirmingPayment,
-                onClick = {
-                    pendingCheckout = null
-                    message = "已退出本笔查询，原订单不会自动付款；请勿重复支付。可重新选择赞助金额。"
-                },
-            ) { Text("重新选择金额") }
-        }
-        sponsorshipAcknowledgmentCard {
-            context.startActivity(
-                Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/shilapi/xcertplay")),
-            )
-        }
-    }
-
-    selectedSponsorship?.let { option ->
-        AlertDialog(
-            onDismissRequest = { selectedSponsorship = null },
-            title = { Text("自愿赞助 ¥${option.priceCents / 100}") },
-            text = {
-                Column(
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Image(
-                        painter = painterResource(R.drawable.sponsor),
-                        contentDescription = "与 CP搭子相同的微信收款码",
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(Color.White)
-                            .padding(12.dp)
-                            .heightIn(max = 280.dp),
-                    )
-                    Text("微信赞助：截图后用微信扫一扫的相册识别，或使用另一台手机扫码。请核对收款方，并手动输入 ${option.priceCents / 100} 元。")
-                    Text("微信扫码不会自动回传支付结果，App 不会据此声称到账或解锁功能；所有功能始终免费。")
-                    if (!sponsorshipAvailable) {
-                        Text("支付宝在线支付暂不可用，可先使用上方微信收款码。")
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    enabled = sponsorshipAvailable && !creatingOrder,
-                    onClick = { createSponsorshipOrder(option) },
-                ) { Text("支付宝在线支付") }
-            },
-            dismissButton = {
-                TextButton(onClick = { selectedSponsorship = null }) { Text("关闭") }
-            },
-        )
-    }
-
-    checkout?.let { activeCheckout ->
-        CheckoutDialog(
-            checkout = activeCheckout,
-            confirmingPayment = confirmingPayment,
-            onPaymentReturn = { confirmPayment(activeCheckout.orderNo) },
-            onDismiss = { checkout = null },
-        )
-    }
-}
-
-@Composable
-private fun sponsorshipAcknowledgmentCard(onOpenProject: () -> Unit) {
-    GlassCard {
-        Text(
-            "特别鸣谢",
-            color = MaterialTheme.colorScheme.onSurface,
-            fontWeight = FontWeight.Bold,
-        )
-        Text(
-            "CarPlay 能力基于程序媛小姐姐的 xcertplay 项目进行适配与完善，感谢原作者的开源贡献。",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        TextButton(onClick = onOpenProject) {
-            Text("查看 xcertplay 项目")
-        }
-    }
-}
-
-@Composable
-private fun CheckoutDialog(
-    checkout: SponsorshipCheckout,
-    confirmingPayment: Boolean,
-    onPaymentReturn: () -> Unit,
+private fun SponsorQrDialog(
     onDismiss: () -> Unit,
 ) {
-    BackHandler(onBack = onDismiss)
-    Dialog(
+    AlertDialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color(0xFF08111F)),
-        ) {
-            Column(Modifier.fillMaxSize()) {
-                Row(
+        title = { Text("自愿赞助支持开发") },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Image(
+                    painter = painterResource(R.drawable.sponsor),
+                    contentDescription = "赞助收款码",
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(Color(0xFF0B1320))
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column {
-                        Text("自愿赞助", color = Color.White, fontWeight = FontWeight.Bold)
-                        Text(
-                            if (confirmingPayment) "正在确认赞助结果..." else "感谢支持开发！不赞助也能免费使用全部功能。",
-                            color = Color(0xFFB8C7D9),
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
-                    TextButton(onClick = onDismiss) {
-                        Text("关闭")
-                    }
-                }
-                AndroidView(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                    factory = { context ->
-                        WebView(context).apply {
-                            settings.javaScriptEnabled = true
-                            settings.domStorageEnabled = true
-                            settings.loadWithOverviewMode = true
-                            settings.useWideViewPort = true
-                            webViewClient = object : WebViewClient() {
-                                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                                    val url = request.url.toString()
-                                    if (isPaymentReturnUrl(url)) {
-                                        view.loadUrl(url)
-                                        onPaymentReturn()
-                                        return false
-                                    }
-                                    if (shouldOpenInPaymentApp(url)) {
-                                        openPaymentApp(view.context, url)
-                                        return true
-                                    }
-                                    return false
-                                }
-
-                                override fun onPageFinished(view: WebView, url: String) {
-                                    if (isPaymentReturnUrl(url)) {
-                                        onPaymentReturn()
-                                    }
-                                }
-                            }
-                            loadUrl(checkout.checkoutUrl)
-                        }
-                    },
-                    update = { webView ->
-                        if (webView.url == null) {
-                            webView.loadUrl(checkout.checkoutUrl)
-                        }
-                    },
+                        .background(Color.White)
+                        .padding(12.dp)
+                        .heightIn(max = 320.dp),
+                )
+                Text(
+                    "感谢支持特投屏！本软件永久免费，赞助完全自愿，可截图扫码或用另一台设备自由扫码支持。",
+                    style = MaterialTheme.typography.bodySmall,
                 )
             }
-        }
-    }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("关闭") }
+        },
+    )
 }
 
 @Composable
@@ -2012,7 +1703,7 @@ private fun PageLayout(title: String, content: @Composable () -> Unit) {
                 .statusBarsPadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 18.dp, vertical = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -2023,13 +1714,13 @@ private fun PageLayout(title: String, content: @Composable () -> Unit) {
                     modifier = Modifier
                         .size(8.dp)
                         .clip(CircleShape)
-                        .background(Color(0xFF38BDF8)),
+                        .background(MinimalAccent),
                 )
-                Text("特投屏5.0", color = Color(0xFF7DD3FC), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                Text("特投屏 ${BuildConfig.VERSION_NAME}", color = MinimalInk, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.weight(1f))
-                Text(BuildConfig.VERSION_NAME, color = Color(0xFF94A3B8), style = MaterialTheme.typography.labelSmall)
+                Text("Minimal", color = MinimalSecondaryInk, style = MaterialTheme.typography.labelSmall)
             }
-            Text(title, color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text(title, color = MinimalInk, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             content()
         }
     }
@@ -2037,18 +1728,29 @@ private fun PageLayout(title: String, content: @Composable () -> Unit) {
 
 @Composable
 private fun HeroCard(eyebrow: String, title: String, body: String? = null) {
+    val isLive = eyebrow == "LIVE" || eyebrow == "READY"
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
-            .background(Brush.horizontalGradient(listOf(Color(0xFF123D56), Color(0xFF17345A), Color(0xFF111C30))))
-            .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(22.dp))
+            .clip(RoundedCornerShape(20.dp))
+            .background(
+                Brush.horizontalGradient(
+                    if (isLive) listOf(Color(0xFFFFFFFF), Color(0xFFF2F8F7))
+                    else listOf(Color(0xFFFFFFFF), Color(0xFFF3F6FC)),
+                ),
+            )
+            .border(1.dp, MinimalCardBorder, RoundedCornerShape(20.dp))
             .padding(20.dp),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text(eyebrow, color = Color(0xFFA7F3FF), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Black)
-            Text(title, color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            body?.let { Text(it, color = Color(0xFFE0F2FE), style = MaterialTheme.typography.bodyMedium) }
+            Text(
+                eyebrow,
+                color = if (isLive) MinimalSuccess else MinimalAccent,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(title, color = MinimalInk, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            body?.let { Text(it, color = MinimalSecondaryInk, style = MaterialTheme.typography.bodyMedium) }
         }
     }
 }
@@ -2058,9 +1760,10 @@ private fun GlassCard(content: @Composable ColumnScope.() -> Unit) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(18.dp)),
+            .border(1.dp, MinimalCardBorder, RoundedCornerShape(18.dp)),
         shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = Color(0xF0111F30)),
+        colors = CardDefaults.cardColors(containerColor = MinimalCard),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
     }
@@ -2072,7 +1775,7 @@ private fun StatusDot(ready: Boolean) {
         modifier = Modifier
             .size(24.dp)
             .clip(CircleShape)
-            .background(if (ready) Color(0xFF14634F) else Color(0xFF7A5420)),
+            .background(if (ready) MinimalSuccess else MinimalWarning),
         contentAlignment = Alignment.Center,
     ) {
         Text(if (ready) "✓" else "!", color = Color.White, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
@@ -2083,7 +1786,7 @@ private fun StatusDot(ready: Boolean) {
 private fun SelectionRow(label: String, current: String, options: List<Pair<String, () -> Unit>>) {
     var expanded by remember { mutableStateOf(false) }
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        Text(label, color = Color.White)
+        Text(label, color = MinimalInk)
         TextButton(onClick = { expanded = true }) { Text(current) }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             options.forEach { (optionLabel, select) ->
@@ -2133,62 +1836,6 @@ private fun isNetworkReady(context: Context): Boolean {
         capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
 }
 
-private data class CarPlayDeviceReadiness(
-    val usbDeviceCount: Int,
-    val ch341Attached: Boolean,
-    val bluetoothEnabled: Boolean,
-    val bluetoothBondedCount: Int,
-    val bluetoothConnected: Boolean,
-)
-
-@SuppressLint("MissingPermission")
-private fun inspectCarPlayDevices(
-    context: Context,
-    bluetoothPermissionReady: Boolean,
-    refreshTick: Int,
-): CarPlayDeviceReadiness {
-    refreshTick.hashCode()
-    val usbDevices = context.getSystemService(UsbManager::class.java)
-        ?.deviceList
-        ?.values
-        .orEmpty()
-    val bluetoothAdapter = context.getSystemService(BluetoothManager::class.java)?.adapter
-    val bluetoothEnabled = if (bluetoothPermissionReady) {
-        runCatching { bluetoothAdapter?.isEnabled == true }.getOrDefault(false)
-    } else {
-        false
-    }
-    val bondedCount = if (bluetoothPermissionReady && bluetoothEnabled) {
-        runCatching { bluetoothAdapter?.bondedDevices?.size ?: 0 }.getOrDefault(0)
-    } else {
-        0
-    }
-    val connected = if (bluetoothPermissionReady && bluetoothEnabled) {
-        listOf(
-            BluetoothProfile.A2DP,
-            BluetoothProfile.HEADSET,
-            BluetoothProfile.GATT,
-        ).any { profile ->
-            runCatching {
-                bluetoothAdapter?.getProfileConnectionState(profile) ==
-                    BluetoothAdapter.STATE_CONNECTED
-            }.getOrDefault(false)
-        }
-    } else {
-        false
-    }
-    return CarPlayDeviceReadiness(
-        usbDeviceCount = usbDevices.size,
-        ch341Attached = usbDevices.any { device ->
-            device.vendorId == XCERTPLAY_CH341_VENDOR_ID &&
-                device.productId == XCERTPLAY_CH341_PRODUCT_ID
-        },
-        bluetoothEnabled = bluetoothEnabled,
-        bluetoothBondedCount = bondedCount,
-        bluetoothConnected = connected,
-    )
-}
-
 private fun isPackageInstalled(context: Context, packageName: String): Boolean {
     return runCatching {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -2198,17 +1845,6 @@ private fun isPackageInstalled(context: Context, packageName: String): Boolean {
             context.packageManager.getPackageInfo(packageName, 0)
         }
     }.isSuccess
-}
-
-private fun openPrivilegeManager(context: Context): Boolean {
-    listOf(STELLAR_PACKAGE, SHIZUKU_PACKAGE).forEach { packageName ->
-        val intent = context.packageManager.getLaunchIntentForPackage(packageName)
-        if (intent != null) {
-            context.startActivity(intent)
-            return true
-        }
-    }
-    return false
 }
 
 private fun rememberProjectionApps(context: Context, refreshTick: Int): List<ProjectionAppChoice> {
@@ -2304,12 +1940,6 @@ private fun customAppPackageKey(slotIndex: Int): String = "slot_${slotIndex}_pac
 
 private fun customAppLabelKey(slotIndex: Int): String = "slot_${slotIndex}_label"
 
-private fun isPrivilegeServiceRunning(): Boolean =
-    runCatching { Shizuku.pingBinder() }.getOrDefault(false)
-
-private fun hasPrivilegePermission(): Boolean =
-    runCatching { Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED }.getOrDefault(false)
-
 private suspend fun awaitProjectionNetwork(context: Context, mode: ConnectionMode): Boolean {
     if (mode != ConnectionMode.TESLA || TeslaVirtualIpService.isReady()) return false
     try {
@@ -2333,47 +1963,13 @@ private fun Throwable.rootMessage(): String {
     return current.message ?: current.javaClass.simpleName
 }
 
-private const val SHIZUKU_REQUEST_CODE = 8101
-private const val STELLAR_PACKAGE = "roro.stellar.manager"
-private const val SHIZUKU_PACKAGE = "moe.shizuku.privileged.api"
-private const val CARPLAY_HOST_ACTIVITY = "com.shilapi.xcertplay.CarPlayHostActivity"
-private const val XCERTPLAY_CH341_VENDOR_ID = 0x1A86
-private const val XCERTPLAY_CH341_PRODUCT_ID = 0x5512
-internal fun requiredCarPlayPermissions(sdk: Int): List<String> = buildList {
-    add(Manifest.permission.ACCESS_FINE_LOCATION)
-    add(Manifest.permission.RECORD_AUDIO)
-    if (sdk >= Build.VERSION_CODES.S) add(Manifest.permission.BLUETOOTH_CONNECT)
-    if (sdk >= Build.VERSION_CODES.TIRAMISU) add(Manifest.permission.NEARBY_WIFI_DEVICES)
-}
-private const val PAYMENT_CONFIRMATION_ATTEMPTS = 90
-private const val PAYMENT_CONFIRMATION_INTERVAL_MS = 2_000L
 private const val CUSTOM_PROJECTION_APP_SLOTS = 6
 private const val DEFAULT_PROJECTION_PORT = 8080
 private const val PREF_CUSTOM_PROJECTION_APPS = "custom_projection_apps"
 
-private fun isPaymentReturnUrl(url: String): Boolean =
-    url.contains("/payments/zpay/return", ignoreCase = true) ||
-        url.contains("trade_status=TRADE_SUCCESS", ignoreCase = true)
-
-private fun shouldOpenInPaymentApp(url: String): Boolean =
-    !url.startsWith("http://", ignoreCase = true) &&
-        !url.startsWith("https://", ignoreCase = true)
-
-private fun openPaymentApp(context: Context, url: String) {
-    val intent = if (url.startsWith("intent://", ignoreCase = true)) {
-        Intent.parseUri(url, Intent.URI_INTENT_SCHEME)
-    } else {
-        Intent(Intent.ACTION_VIEW, Uri.parse(url))
-    }
-    runCatching { context.startActivity(intent) }
-        .onFailure {
-            Toast.makeText(context, "未找到可处理该支付方式的 App", Toast.LENGTH_SHORT).show()
-        }
-}
-
-private fun defaultAccessUrl(mode: ConnectionMode): String =
+private fun defaultAccessUrl(mode: ConnectionMode, lanIpv4: String? = null): String =
     if (mode == ConnectionMode.TESLA) {
         "http://${TeslaVirtualIpService.CLIENT_ADDRESS}:$DEFAULT_PROJECTION_PORT"
     } else {
-        "http://手机局域网IP:$DEFAULT_PROJECTION_PORT"
+        "http://${lanIpv4 ?: "手机局域网IP"}:$DEFAULT_PROJECTION_PORT"
     }
