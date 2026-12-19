@@ -1,0 +1,26 @@
+package com.navipilot.amap2tesla.projection
+
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class BluetoothAutoStartTest {
+
+    @Test
+    fun matchesConfiguredDevice_requiresEnabledAndCaseInsensitiveMacMatch() {
+        // Given
+        val enabledConfig = BluetoothAutoStartConfig(
+            enabled = true,
+            deviceAddress = "AA:BB:CC:DD:EE:FF",
+            deviceName = "Model Y",
+        )
+        val disabledConfig = enabledConfig.copy(enabled = false)
+
+        // When & Then
+        assertTrue(BluetoothAutoStartPrefs.matchesConfiguredDevice(enabledConfig, "aa:bb:cc:dd:ee:ff"))
+        assertTrue(BluetoothAutoStartPrefs.matchesConfiguredDevice(enabledConfig, " AA:BB:CC:DD:EE:FF "))
+        assertFalse(BluetoothAutoStartPrefs.matchesConfiguredDevice(enabledConfig, "11:22:33:44:55:66"))
+        assertFalse(BluetoothAutoStartPrefs.matchesConfiguredDevice(enabledConfig, null))
+        assertFalse(BluetoothAutoStartPrefs.matchesConfiguredDevice(disabledConfig, "AA:BB:CC:DD:EE:FF"))
+    }
+}

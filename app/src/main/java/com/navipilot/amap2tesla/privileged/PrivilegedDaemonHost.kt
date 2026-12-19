@@ -65,6 +65,19 @@ object PrivilegedDaemonHost {
                 val res = ShellRunner.run("pm grant $targetPackage android.permission.WRITE_SECURE_SETTINGS", 5)
                 Log.i(TAG, "pm grant WRITE_SECURE_SETTINGS exit=${res.exitCode} out=${res.output}")
             }
+            runCatching {
+                val res = ShellRunner.run("dumpsys deviceidle whitelist +$targetPackage", 5)
+                Log.i(TAG, "deviceidle whitelist exit=${res.exitCode} out=${res.output}")
+            }
+            runCatching {
+                val res = ShellRunner.run(
+                    "cmd appops set $targetPackage RUN_IN_BACKGROUND allow; " +
+                        "cmd appops set $targetPackage RUN_ANY_IN_BACKGROUND allow; " +
+                        "cmd appops set $targetPackage WAKE_LOCK allow",
+                    5
+                )
+                Log.i(TAG, "appops background allow exit=${res.exitCode} out=${res.output}")
+            }
         }
 
         workerPool.execute {

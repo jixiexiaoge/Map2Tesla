@@ -7,9 +7,14 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.wifi.WifiManager
+import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
+import android.os.SystemClock
 import android.util.Log
+import android.view.KeyEvent
+import android.view.MotionEvent
 import com.navipilot.amap2tesla.ConnectionMode
 import com.navipilot.amap2tesla.MapProjectionTarget
 import com.navipilot.amap2tesla.ProjectionState
@@ -22,19 +27,60 @@ import com.navipilot.amap2tesla.server.LocalProjectionServer
 import com.navipilot.amap2tesla.server.ProjectionServerStatus
 import com.navipilot.amap2tesla.video.LatestFrameStore
 import com.navipilot.amap2tesla.video.MjpegEncoder
+import java.lang.ref.WeakReference
 import java.util.concurrent.Executors
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.math.abs
+
+enum class SwipeDirection(
+    val label: String,
+    val arrow: String,
+    val startX: Float,
+    val startY: Float,
+    val endX: Float,
+    val endY: Float,
+) {
+    UP("上滑", "↑", 0.50f, 0.72f, 0.50f, 0.28f),
+    DOWN("下滑", "↓", 0.50f, 0.28f, 0.50f, 0.72f),
+    LEFT("左滑", "←", 0.75f, 0.50f, 0.25f, 0.50f),
+    RIGHT("右滑", "→", 0.25f, 0.50f, 0.75f, 0.50f);
+
+    companion object {
+        fun classify(dx: Float, dy: Float, minDistancePx: Float): SwipeDirection? {
+            val absX = abs(dx)
+            val absY = abs(dy)
+            if (maxOf(absX, absY) < minDistancePx) return null
+            return if (absX >= absY) {
+                if (dx > 0f) RIGHT else LEFT
+            } else {
+                if (dy > 0f) DOWN else UP
+            }
+        }
+    }
+}
 
 class ProjectionService : Service() {
     private val frameStore = LatestFrameStore()
+    private val pipFrameStore = LatestFrameStore()
     private val pipelineExecutor: ExecutorService =
         Executors.newSingleThreadExecutor { task ->
             Thread(task, "Amap2Tesla-pipeline").apply { isDaemon = true }
         }
+    private val pipExecutor: ExecutorService =
+        Executors.newSingleThreadExecutor { task ->
+            Thread(task, "Amap2Tesla-pip").apply { isDaemon = true }
+        }
+    private val inputExecutor: ExecutorService =
+        Executors.newSingleThreadExecutor { task ->
+            Thread(task, "Amap2Tesla-touchpad").apply { isDaemon = true }
+        }
+    private val touchpadGestureSeq = AtomicInteger(TOUCHPAD_GESTURE_ID_BASE)
     private var encoder: MjpegEncoder? = null
+    private var pipEncoder: MjpegEncoder? = null
     private var server: LocalProjectionServer? = null
     @Volatile
     private var privileged: IPrivilegedDisplayService? = null
@@ -42,10 +88,37 @@ class ProjectionService : Service() {
     private var privilegedDeathRecipient: IBinder.DeathRecipient? = null
     @Volatile
     private var displayId: Int? = null
+    @Volatile
+    private var pipDisplayId: Int? = null
+    @Volatile
+    private var pipPackageName: String? = null
+    @Volatile
+    private var pipActivityClassName: String? = null
+    @Volatile
+    private var pipLandscape = false
+    @Volatile
+    private var pipStreamClientCount = 0
     private var wakeLock: PowerManager.WakeLock? = null
+    private var wifiLock: WifiManager.WifiLock? = null
+    private var quietSpeakerGuard: QuietSpeakerGuard? = null
     private var displayWatchdog: ScheduledExecutorService? = null
     private var privilegedReconnect: ScheduledExecutorService? = null
+    private var autoStopExecutor: ScheduledExecutorService? = null
+    private var autoStopFuture: java.util.concurrent.ScheduledFuture<*>? = null
+    private val autoStopLock = Any()
     private val packageSwitchLock = Any()
+    private val pipLock = Any()
+    private val recentPackagesLock = Any()
+    private val recentPackages = LinkedHashSet<String>()
+    private val displayIdleTracker = DisplayIdleTracker()
+    @Volatile
+    private var displaySleeping = false
+    @Volatile
+    private var wakingDisplay = false
+    @Volatile
+    private var selfHealAttempts = 0
+    @Volatile
+    private var lastSelfHealAtMillis = 0L
     @Volatile
     private var connectingPrivileged = false
     @Volatile
@@ -80,12 +153,16 @@ class ProjectionService : Service() {
         Log.w(TAG, "Privileged daemon binder died; tearing down display and scheduling reconnect")
         detachPrivilegedBinder()
         connectingPrivileged = false
+        displaySleeping = false
+        wakingDisplay = false
+        displayIdleTracker.markReleased()
         displayWatchdog?.shutdownNow()
         displayWatchdog = null
         displayId = null
         ProjectionState.displayId = null
         runCatching { encoder?.close() }
         encoder = null
+        teardownPipDisplay(remote = null)
         ProjectionState.status = "特权守护进程已断开，正在自动恢复"
         updateNotification(ProjectionState.status)
         schedulePrivilegedReconnect()
@@ -93,12 +170,43 @@ class ProjectionService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        activeInstance = WeakReference(this)
         destroyed = false
         createNotificationChannel()
         startForeground(NOTIFICATION_ID, buildNotification("正在准备增强投屏"))
         wakeLock = (getSystemService(PowerManager::class.java))
-            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "$packageName:projection")
-            .apply { acquire() }
+            ?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "$packageName:projection")
+            ?.apply { setReferenceCounted(false) }
+        renewWakeLock()
+        val wifiLockMode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+        } else {
+            @Suppress("DEPRECATION")
+            WifiManager.WIFI_MODE_FULL_HIGH_PERF
+        }
+        wifiLock = runCatching {
+            applicationContext.getSystemService(WifiManager::class.java)
+                ?.createWifiLock(wifiLockMode, "$packageName:projection-wifi")
+                ?.apply {
+                    setReferenceCounted(false)
+                    acquire()
+                }
+        }.onFailure { error ->
+            Log.w(TAG, "Could not acquire Wi-Fi lock", error)
+        }.getOrNull()
+        quietSpeakerGuard = runCatching {
+            QuietSpeakerGuard(applicationContext).also { it.start() }
+        }.onFailure { error ->
+            Log.w(TAG, "Could not start QuietSpeakerGuard", error)
+        }.getOrNull()
+    }
+
+    private fun renewWakeLock() {
+        runCatching {
+            wakeLock?.acquire(WAKE_LOCK_TIMEOUT_MS)
+        }.onFailure { error ->
+            Log.w(TAG, "Could not acquire/renew wake lock", error)
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -112,6 +220,7 @@ class ProjectionService : Service() {
                 return START_NOT_STICKY
             }
             ACTION_START, null -> {
+                cancelAutoStopInternal()
                 connectionMode = intent?.getStringExtra(EXTRA_CONNECTION_MODE)
                     ?.let { name -> ConnectionMode.entries.firstOrNull { it.name == name } }
                     ?: ConnectionMode.load(this)
@@ -128,6 +237,7 @@ class ProjectionService : Service() {
                     ?.takeIf { it.isNotBlank() }
                 ProjectionState.currentPackageName = projectionPackageName
                 ProjectionState.currentActivityClassName = projectionActivityClassName
+                recordRecentPackage(projectionPackageName)
                 requestedWidth = intent?.getIntExtra(EXTRA_DISPLAY_WIDTH, DEFAULT_DISPLAY_WIDTH)
                     ?.takeIf { it >= MIN_VIEWPORT_WIDTH }
                     ?: DEFAULT_DISPLAY_WIDTH
@@ -148,11 +258,23 @@ class ProjectionService : Service() {
 
     override fun onDestroy() {
         destroyed = true
+        if (activeInstance?.get() === this) {
+            activeInstance = null
+        }
         ProjectionState.status = "正在停止"
         displayWatchdog?.shutdownNow()
         displayWatchdog = null
         privilegedReconnect?.shutdownNow()
         privilegedReconnect = null
+        synchronized(autoStopLock) {
+            autoStopFuture?.cancel(false)
+            autoStopFuture = null
+            autoStopExecutor?.shutdownNow()
+            autoStopExecutor = null
+        }
+        inputExecutor.shutdownNow()
+        pipExecutor.shutdownNow()
+        teardownPipDisplay(remote = privileged)
         displayId?.let { id -> runCatching { privileged?.releaseDisplay(id) } }
         displayId = null
         ProjectionState.displayId = null
@@ -163,7 +285,11 @@ class ProjectionService : Service() {
         pipelineExecutor.shutdownNow()
         connectingPrivileged = false
         detachPrivilegedBinder()
-        wakeLock?.let { if (it.isHeld) it.release() }
+        runCatching { quietSpeakerGuard?.close() }
+        quietSpeakerGuard = null
+        wifiLock?.let { lock -> runCatching { if (lock.isHeld) lock.release() } }
+        wifiLock = null
+        wakeLock?.let { lock -> runCatching { if (lock.isHeld) lock.release() } }
         wakeLock = null
         ProjectionState.reset(finalStatus)
         if (connectionMode == ConnectionMode.TESLA) {
@@ -277,6 +403,7 @@ class ProjectionService : Service() {
                             ): Boolean {
                                 val targetDisplayId = displayId ?: return false
                                 val activeRemote = privileged ?: return false
+                                encoder?.notifyActivity()
                                 return try {
                                     activeRemote.injectTouch(
                                         targetDisplayId,
@@ -305,6 +432,7 @@ class ProjectionService : Service() {
                             override fun onKey(keyCode: Int): Boolean {
                                 val targetDisplayId = displayId ?: return false
                                 val activeRemote = privileged ?: return false
+                                encoder?.notifyActivity()
                                 return try {
                                     activeRemote.injectKey(targetDisplayId, keyCode)
                                 } catch (error: Throwable) {
@@ -323,6 +451,77 @@ class ProjectionService : Service() {
                             ): Boolean {
                                 return switchProjectionPackage(packageName, activityClassName)
                             }
+
+                            override fun onPipPointer(
+                                gestureId: Int,
+                                action: Int,
+                                x: Float,
+                                y: Float,
+                                pointerId: Int,
+                            ): Boolean {
+                                val targetDisplayId = pipDisplayId ?: return false
+                                val activeRemote = privileged ?: return false
+                                pipEncoder?.notifyActivity()
+                                return try {
+                                    activeRemote.injectTouch(
+                                        targetDisplayId,
+                                        gestureId + PIP_GESTURE_ID_OFFSET,
+                                        action,
+                                        x,
+                                        y,
+                                        pointerId,
+                                    )
+                                } catch (error: Throwable) {
+                                    Log.w(TAG, "PiP pointer injection failed", error)
+                                    false
+                                }
+                            }
+
+                            override fun onPipCancel(gestureId: Int) {
+                                val targetDisplayId = pipDisplayId ?: return
+                                val activeRemote = privileged ?: return
+                                runCatching {
+                                    activeRemote.cancelTouch(
+                                        targetDisplayId,
+                                        gestureId + PIP_GESTURE_ID_OFFSET,
+                                    )
+                                }
+                            }
+
+                            override fun onPipKey(keyCode: Int): Boolean {
+                                val targetDisplayId = pipDisplayId ?: return false
+                                val activeRemote = privileged ?: return false
+                                pipEncoder?.notifyActivity()
+                                return try {
+                                    activeRemote.injectKey(targetDisplayId, keyCode)
+                                } catch (error: Throwable) {
+                                    Log.w(TAG, "PiP key injection failed", error)
+                                    false
+                                }
+                            }
+
+                            override fun onOpenPipPackage(
+                                packageName: String,
+                                activityClassName: String?,
+                            ): Boolean {
+                                return openPipPackage(packageName, activityClassName)
+                            }
+
+                            override fun onClosePip(): Boolean {
+                                return closePip()
+                            }
+
+                            override fun onSwapPip(): Boolean {
+                                return swapMainAndPip()
+                            }
+
+                            override fun onTogglePipOrientation(): Boolean {
+                                return togglePipOrientation()
+                            }
+
+                            override fun onForceStopPackage(packageName: String): Boolean {
+                                return forceStopProjectedPackage(packageName)
+                            }
                         },
                         statusProvider = {
                             ProjectionServerStatus(
@@ -338,8 +537,22 @@ class ProjectionService : Service() {
                                 currentPackageName = projectionPackageName,
                                 currentActivityClassName = projectionActivityClassName,
                                 appsJson = buildProjectionAppsJson(),
+                                pipDisplayId = pipDisplayId,
+                                pipPackageName = pipPackageName,
+                                pipWidth = if (pipDisplayId != null) pipDisplayWidth() else 0,
+                                pipHeight = if (pipDisplayId != null) pipDisplayHeight() else 0,
+                                pipLandscape = pipLandscape,
+                                recentPackages = snapshotRecentPackages(),
                             )
-                        }
+                        },
+                        pipFrameStore = pipFrameStore,
+                        onPipStreamClientsChanged = { activeClients ->
+                            pipStreamClientCount = activeClients
+                            pipEncoder?.paused = activeClients <= 0
+                        },
+                        onStreamCongestion = { encoder?.reportCongestion() },
+                        onPipStreamCongestion = { pipEncoder?.reportCongestion() },
+                        onClientActivity = { wakeDisplayIfIdle() },
                     )
                     if (destroyed) {
                         activeServer.stop()
@@ -380,8 +593,12 @@ class ProjectionService : Service() {
     ) {
         displayWatchdog?.shutdownNow()
         displayWatchdog = null
+        val previousMainId = displayId
         displayId = null
         ProjectionState.displayId = null
+        if (previousMainId != null) {
+            runCatching { remote.releaseDisplay(previousMainId) }
+        }
         frameStore.clear()
 
         val newEncoder = MjpegEncoder(
@@ -418,6 +635,8 @@ class ProjectionService : Service() {
             ProjectionState.densityDpi = DISPLAY_DENSITY_DPI
             ProjectionState.targetFps = DISPLAY_FPS
             runCatching { oldEncoder?.close() }
+            displaySleeping = false
+            displayIdleTracker.markActive()
             Log.i(TAG, "Virtual display ready: id=$newDisplayId ${width}x$height")
             startDisplayWatchdog(newDisplayId, remote)
         } catch (error: Throwable) {
@@ -439,6 +658,20 @@ class ProjectionService : Service() {
                     if (!ProjectionState.running || displayId != expectedDisplayId) {
                         return@scheduleWithFixedDelay
                     }
+                    val activeServer = server
+                    if (activeServer != null &&
+                        displayIdleTracker.shouldRelease(
+                            nowMs = SystemClock.elapsedRealtime(),
+                            hasActiveClients = activeServer.hasActiveClients(),
+                        )
+                    ) {
+                        enterIdleSleep(remote)
+                        return@scheduleWithFixedDelay
+                    }
+                    renewWakeLock()
+                    encoder?.tickQuality()
+                    pipEncoder?.tickQuality()
+                    checkStreamHealthAndSelfHeal(expectedDisplayId, remote)
                     try {
                         val result = projectionActivityClassName?.let { className ->
                             remote.ensureActivityOnDisplay(
@@ -461,11 +694,96 @@ class ProjectionService : Service() {
                     } catch (error: Throwable) {
                         Log.w(TAG, "$projectionDisplayName display watchdog error", error)
                     }
+                    val activePipId = pipDisplayId
+                    val activePipPkg = pipPackageName
+                    if (activePipId != null && !activePipPkg.isNullOrBlank()) {
+                        runCatching {
+                            val pipAct = pipActivityClassName
+                            if (pipAct != null) {
+                                remote.ensureActivityOnDisplay(activePipId, activePipPkg, pipAct)
+                            } else {
+                                remote.ensurePackageOnDisplay(activePipId, activePipPkg)
+                            }
+                        }.onFailure { error ->
+                            Log.w(TAG, "PiP display watchdog error", error)
+                        }
+                    }
                 },
                 WATCHDOG_INITIAL_DELAY_SECONDS,
                 WATCHDOG_INTERVAL_SECONDS,
                 TimeUnit.SECONDS
             )
+        }
+    }
+
+    private fun enterIdleSleep(remote: IPrivilegedDisplayService) {
+        if (destroyed || displaySleeping || !ProjectionState.running) return
+        runCatching {
+            pipelineExecutor.execute {
+                if (destroyed || displaySleeping || !ProjectionState.running) return@execute
+                if (server?.hasActiveClients() == true) {
+                    displayIdleTracker.markActive()
+                    return@execute
+                }
+                displaySleeping = true
+                displayIdleTracker.markReleased()
+                displayWatchdog?.shutdownNow()
+                displayWatchdog = null
+                teardownPipDisplay(remote)
+                runCatching { encoder?.close() }
+                encoder = null
+                frameStore.clear()
+                val activeDisplayId = displayId
+                displayId = null
+                ProjectionState.displayId = null
+                if (activeDisplayId != null) {
+                    runCatching { remote.releaseDisplay(activeDisplayId) }.onFailure { error ->
+                        Log.w(TAG, "Idle sleep releaseDisplay failed", error)
+                    }
+                }
+                wakeLock?.let { lock ->
+                    runCatching { if (lock.isHeld) lock.release() }
+                }
+                ProjectionState.status = "待机省电中（车机打开浏览器自动唤醒）"
+                updateNotification("待机省电中，车机打开 ${ProjectionState.accessUrl} 自动唤醒")
+                Log.i(
+                    TAG,
+                    "Virtual display released for idle power saving (grace=${displayIdleTracker.graceMs}ms)"
+                )
+            }
+        }
+    }
+
+    private fun wakeDisplayIfIdle() {
+        displayIdleTracker.markActive()
+        if (!displaySleeping || wakingDisplay || destroyed || !ProjectionState.running) return
+        wakingDisplay = true
+        val submitted = runCatching {
+            pipelineExecutor.execute {
+                try {
+                    if (destroyed || !displaySleeping || !ProjectionState.running) return@execute
+                    val activeRemote = privileged ?: return@execute
+                    Log.i(TAG, "Waking virtual display on browser client activity")
+                    ProjectionState.status = "检测到车机连接，正在唤醒虚拟屏"
+                    renewWakeLock()
+                    installDisplay(activeRemote, requestedWidth, requestedHeight)
+                    displaySleeping = false
+                    ProjectionState.status = "投屏运行中（已自动唤醒）"
+                    updateNotification("车机打开 ${ProjectionState.accessUrl}")
+                } catch (error: Throwable) {
+                    Log.e(TAG, "Failed to wake virtual display from idle sleep", error)
+                    if (!destroyed) {
+                        ProjectionState.status = "自动唤醒失败：${error.rootMessage()}"
+                        updateNotification(ProjectionState.status)
+                    }
+                } finally {
+                    wakingDisplay = false
+                }
+            }
+            true
+        }.getOrDefault(false)
+        if (!submitted) {
+            wakingDisplay = false
         }
     }
 
@@ -542,6 +860,9 @@ class ProjectionService : Service() {
                 Log.w(TAG, "Cannot launch uninstalled package $packageName")
                 return false
             }
+            if (packageName == pipPackageName) {
+                closePip()
+            }
 
             displayWatchdog?.shutdownNow()
             displayWatchdog = null
@@ -566,6 +887,7 @@ class ProjectionService : Service() {
 
             projectionPackageName = packageName
             projectionActivityClassName = activityClassName
+            recordRecentPackage(packageName)
             ProjectionState.currentPackageName = packageName
             ProjectionState.currentActivityClassName = activityClassName
             projectionDisplayName = runCatching {
@@ -573,32 +895,81 @@ class ProjectionService : Service() {
             }.getOrDefault(packageName)
             startDisplayWatchdog(targetDisplayId, remote)
 
-            if (previousPackage != this.packageName) {
-                runCatching { remote.forceStopPackage(previousPackage) }
-                    .onFailure { error ->
-                        Log.w(TAG, "Could not stop previous package $previousPackage", error)
-                    }
-                    .onSuccess { stopped ->
-                        if (!stopped) {
-                            Log.w(TAG, "Previous package remained running: $previousPackage")
-                        }
-                    }
-            }
             updateNotification("已在车机虚拟屏切换至 $projectionDisplayName")
             return true
         }
     }
 
+    private fun recordRecentPackage(packageName: String) {
+        if (packageName.isBlank() || packageName == this.packageName) return
+        synchronized(recentPackagesLock) {
+            recentPackages.remove(packageName)
+            recentPackages.add(packageName)
+            while (recentPackages.size > MAX_RECENT_PACKAGES) {
+                val oldest = recentPackages.firstOrNull() ?: break
+                recentPackages.remove(oldest)
+            }
+        }
+    }
+
+    private fun snapshotRecentPackages(): List<String> =
+        synchronized(recentPackagesLock) { recentPackages.toList().reversed() }
+
+    private fun forceStopProjectedPackage(packageName: String): Boolean {
+        if (packageName.isBlank() || packageName == this.packageName) return false
+        val remote = privileged ?: return false
+        synchronized(recentPackagesLock) { recentPackages.remove(packageName) }
+        if (packageName == pipPackageName) {
+            closePip()
+        }
+        val stopped = runCatching { remote.forceStopPackage(packageName) }
+            .onFailure { error -> Log.w(TAG, "forceStopPackage($packageName) failed", error) }
+            .getOrDefault(false)
+        if (packageName == projectionPackageName) {
+            val fallback = snapshotRecentPackages().firstOrNull { isPackageInstalled(it) }
+                ?: projectionTarget.packageName.takeIf { it != packageName && isPackageInstalled(it) }
+            if (fallback != null) {
+                switchProjectionPackage(fallback, null)
+            }
+        }
+        return stopped
+    }
+
+    private fun checkStreamHealthAndSelfHeal(
+        expectedDisplayId: Int,
+        remote: IPrivilegedDisplayService,
+    ) {
+        val activeEncoder = encoder ?: return
+        val hasClients = server?.hasActiveStreamClients() == true
+        if (!hasClients) {
+            selfHealAttempts = 0
+            return
+        }
+        val now = android.os.SystemClock.elapsedRealtime()
+        val metrics = frameStore.metrics()
+        val blackMs = activeEncoder.blackScreenDurationMillis(now)
+        val stalled = metrics.sequence > 0L && metrics.frameAgeMillis > STREAM_STALL_THRESHOLD_MS
+        val blackScreen = blackMs >= BLACK_SCREEN_THRESHOLD_MS
+        if (!stalled && !blackScreen) {
+            selfHealAttempts = 0
+            return
+        }
+        if (selfHealAttempts >= MAX_SELF_HEAL_ATTEMPTS) return
+        if (now - lastSelfHealAtMillis < SELF_HEAL_COOLDOWN_MS) return
+        selfHealAttempts++
+        lastSelfHealAtMillis = now
+        val reason = if (blackScreen) "blackScreen=${blackMs}ms" else "frameAge=${metrics.frameAgeMillis}ms"
+        Log.w(TAG, "Stream self-heal #$selfHealAttempts triggered ($reason), relaunching $projectionPackageName")
+        runCatching {
+            activeEncoder.notifyActivity()
+            launchProjectionTarget(remote, expectedDisplayId)
+        }.onFailure { error ->
+            Log.w(TAG, "Stream self-heal relaunch failed", error)
+        }
+    }
+
     private fun buildProjectionAppsJson(): String {
         val array = org.json.JSONArray()
-        array.put(
-            org.json.JSONObject()
-                .put("displayName", "CarPlay")
-                .put("packageName", packageName)
-                .put("activityClassName", CARPLAY_HOST_ACTIVITY)
-                .put("installed", true)
-                .put("badge", "C")
-        )
         val prefs = getSharedPreferences("custom_projection_apps", Context.MODE_PRIVATE)
         for (slotIndex in 0 until 6) {
             val pkg = prefs.getString("slot_${slotIndex}_package", null)?.takeIf { it.isNotBlank() }
@@ -642,7 +1013,440 @@ class ProjectionService : Service() {
         }.isSuccess
     }
 
+    private fun openPipPackage(
+        packageName: String,
+        activityClassName: String?,
+    ): Boolean {
+        if (destroyed || pipExecutor.isShutdown) return false
+        if (packageName.isBlank() || packageName == projectionPackageName) {
+            Log.w(TAG, "Rejected PiP launch for $packageName (same as main or blank)")
+            return false
+        }
+        if (!isPackageInstalled(packageName)) {
+            Log.w(TAG, "Cannot launch uninstalled PiP package $packageName")
+            return false
+        }
+        recordRecentPackage(packageName)
+        val remote = privileged ?: return false
+        return try {
+            pipExecutor.execute {
+                synchronized(pipLock) {
+                    if (destroyed) return@synchronized
+                    val activeRemote = privileged ?: return@synchronized
+                    val existingId = pipDisplayId
+                    val targetId = if (existingId != null && pipEncoder != null) {
+                        existingId
+                    } else {
+                        val width = pipDisplayWidth()
+                        val height = pipDisplayHeight()
+                        pipFrameStore.clear()
+                        val newEncoder = MjpegEncoder(
+                            width = width,
+                            height = height,
+                            frameStore = pipFrameStore,
+                            fps = PIP_DISPLAY_FPS,
+                            quality = PIP_JPEG_QUALITY,
+                        )
+                        val createdId = try {
+                            activeRemote.createVirtualDisplay(
+                                "PipProjection",
+                                width,
+                                height,
+                                PIP_DISPLAY_DENSITY_DPI,
+                                PIP_DISPLAY_FPS.toFloat(),
+                                newEncoder.surface,
+                            )
+                        } catch (error: Throwable) {
+                            Log.e(TAG, "Failed to create PiP virtual display", error)
+                            newEncoder.close()
+                            return@synchronized
+                        }
+                        if (createdId < 0) {
+                            newEncoder.close()
+                            return@synchronized
+                        }
+                        pipEncoder = newEncoder
+                        pipDisplayId = createdId
+                        ProjectionState.pipDisplayId = createdId
+                        createdId
+                    }
+
+                    val launched = runCatching {
+                        if (activityClassName == null) {
+                            activeRemote.launchPackage(targetId, packageName)
+                        } else {
+                            activeRemote.launchActivity(targetId, packageName, activityClassName)
+                        }
+                    }.onFailure { error ->
+                        Log.e(TAG, "Could not launch PiP package $packageName", error)
+                    }.getOrDefault(false)
+
+                    if (!launched) {
+                        if (existingId == null) {
+                            teardownPipDisplay(activeRemote)
+                        }
+                        return@synchronized
+                    }
+                    pipPackageName = packageName
+                    pipActivityClassName = activityClassName
+                    ProjectionState.pipPackageName = packageName
+                    pipEncoder?.paused = false
+                    Log.i(TAG, "PiP virtual display ready: id=$targetId pkg=$packageName")
+                }
+            }
+            true
+        } catch (_: RejectedExecutionException) {
+            false
+        }
+    }
+
+    private fun closePip(): Boolean {
+        val remote = privileged
+        if (pipExecutor.isShutdown) {
+            teardownPipDisplay(remote)
+            return true
+        }
+        return try {
+            pipExecutor.execute {
+                teardownPipDisplay(privileged ?: remote)
+            }
+            true
+        } catch (_: RejectedExecutionException) {
+            teardownPipDisplay(remote)
+            true
+        }
+    }
+
+    private fun pipDisplayWidth(): Int =
+        if (pipLandscape) PIP_DISPLAY_HEIGHT else PIP_DISPLAY_WIDTH
+
+    private fun pipDisplayHeight(): Int =
+        if (pipLandscape) PIP_DISPLAY_WIDTH else PIP_DISPLAY_HEIGHT
+
+    private fun swapMainAndPip(): Boolean {
+        if (destroyed || pipExecutor.isShutdown) return false
+        val mainDisplayId = displayId ?: return false
+        val currentPipDisplayId = pipDisplayId ?: return false
+        val currentPipPkg = pipPackageName ?: return false
+        val currentPipActivity = pipActivityClassName
+        val currentMainPkg = projectionPackageName
+        val currentMainActivity = projectionActivityClassName
+        val activeRemote = privileged ?: return false
+        return try {
+            pipExecutor.execute {
+                synchronized(pipLock) {
+                    if (destroyed) return@synchronized
+                    val remote = privileged ?: activeRemote
+                    val mainOk = runCatching {
+                        if (currentPipActivity == null) {
+                            remote.launchPackage(mainDisplayId, currentPipPkg)
+                        } else {
+                            remote.launchActivity(mainDisplayId, currentPipPkg, currentPipActivity)
+                        }
+                    }.onFailure { error ->
+                        Log.e(TAG, "Swap failed launching $currentPipPkg on main display", error)
+                    }.getOrDefault(false)
+                    val pipOk = runCatching {
+                        if (currentMainActivity == null) {
+                            remote.launchPackage(currentPipDisplayId, currentMainPkg)
+                        } else {
+                            remote.launchActivity(currentPipDisplayId, currentMainPkg, currentMainActivity)
+                        }
+                    }.onFailure { error ->
+                        Log.e(TAG, "Swap failed launching $currentMainPkg on PiP display", error)
+                    }.getOrDefault(false)
+                    if (mainOk) {
+                        projectionPackageName = currentPipPkg
+                        projectionActivityClassName = currentPipActivity
+                        projectionDisplayName = resolveDisplayName(currentPipPkg)
+                        ProjectionState.currentPackageName = currentPipPkg
+                        ProjectionState.currentActivityClassName = currentPipActivity
+                        encoder?.notifyActivity()
+                    }
+                    if (pipOk) {
+                        pipPackageName = currentMainPkg
+                        pipActivityClassName = currentMainActivity
+                        ProjectionState.pipPackageName = currentMainPkg
+                        pipEncoder?.notifyActivity()
+                    }
+                    Log.i(
+                        TAG,
+                        "Swapped main($currentMainPkg) <-> pip($currentPipPkg): mainOk=$mainOk pipOk=$pipOk",
+                    )
+                }
+            }
+            true
+        } catch (_: RejectedExecutionException) {
+            false
+        }
+    }
+
+    private fun togglePipOrientation(): Boolean {
+        if (destroyed || pipExecutor.isShutdown) return false
+        val activePkg = pipPackageName ?: return false
+        val activeActivity = pipActivityClassName
+        if (privileged == null) return false
+        return try {
+            pipExecutor.execute {
+                synchronized(pipLock) {
+                    if (destroyed) return@synchronized
+                    val remote = privileged ?: return@synchronized
+                    val nextLandscape = !pipLandscape
+                    val oldId = pipDisplayId
+                    val oldEncoder = pipEncoder
+                    pipDisplayId = null
+                    pipEncoder = null
+                    ProjectionState.pipDisplayId = null
+                    runCatching { oldEncoder?.close() }
+                    pipFrameStore.clear()
+                    if (oldId != null) {
+                        runCatching { remote.releaseDisplay(oldId) }
+                    }
+                    pipLandscape = nextLandscape
+                    val width = pipDisplayWidth()
+                    val height = pipDisplayHeight()
+                    val newEncoder = MjpegEncoder(
+                        width = width,
+                        height = height,
+                        frameStore = pipFrameStore,
+                        fps = PIP_DISPLAY_FPS,
+                        quality = PIP_JPEG_QUALITY,
+                    )
+                    val createdId = try {
+                        remote.createVirtualDisplay(
+                            "PipProjection",
+                            width,
+                            height,
+                            PIP_DISPLAY_DENSITY_DPI,
+                            PIP_DISPLAY_FPS.toFloat(),
+                            newEncoder.surface,
+                        )
+                    } catch (error: Throwable) {
+                        Log.e(TAG, "Failed to recreate PiP virtual display for orientation", error)
+                        newEncoder.close()
+                        pipLandscape = !nextLandscape
+                        return@synchronized
+                    }
+                    if (createdId < 0) {
+                        newEncoder.close()
+                        pipLandscape = !nextLandscape
+                        return@synchronized
+                    }
+                    pipEncoder = newEncoder
+                    pipDisplayId = createdId
+                    ProjectionState.pipDisplayId = createdId
+                    runCatching {
+                        if (activeActivity == null) {
+                            remote.launchPackage(createdId, activePkg)
+                        } else {
+                            remote.launchActivity(createdId, activePkg, activeActivity)
+                        }
+                    }.onFailure { error ->
+                        Log.e(TAG, "Failed to relaunch $activePkg after PiP orientation toggle", error)
+                    }
+                    newEncoder.paused = pipStreamClientCount <= 0
+                    newEncoder.notifyActivity()
+                    Log.i(TAG, "Toggled PiP orientation: landscape=$pipLandscape (${width}x$height)")
+                }
+            }
+            true
+        } catch (_: RejectedExecutionException) {
+            false
+        }
+    }
+
+    private fun resolveDisplayName(packageName: String): String {
+        return runCatching {
+            val appInfo = packageManager.getApplicationInfo(packageName, 0)
+            packageManager.getApplicationLabel(appInfo).toString().takeIf { it.isNotBlank() }
+        }.getOrNull() ?: packageName
+    }
+
+    private fun scheduleAutoStopInternal(delayMs: Long) {
+        if (destroyed) return
+        val clampedDelay = delayMs.coerceAtLeast(1_000L)
+        synchronized(autoStopLock) {
+            autoStopFuture?.cancel(false)
+            val executor = autoStopExecutor ?: Executors.newSingleThreadScheduledExecutor { task ->
+                Thread(task, "Amap2Tesla-autostop").apply { isDaemon = true }
+            }.also { autoStopExecutor = it }
+            val seconds = (clampedDelay / 1_000L).coerceAtLeast(1L)
+            ProjectionState.status = "车机蓝牙已断开，${seconds}秒后自动停止投屏"
+            updateNotification(ProjectionState.status)
+            autoStopFuture = executor.schedule(
+                {
+                    if (!destroyed) {
+                        Log.i(TAG, "Auto-stopping projection after Bluetooth disconnect grace period")
+                        finalStatus = "车机蓝牙已断开，已自动停止"
+                        stopSelf()
+                    }
+                },
+                clampedDelay,
+                TimeUnit.MILLISECONDS,
+            )
+        }
+    }
+
+    private fun cancelAutoStopInternal() {
+        synchronized(autoStopLock) {
+            val pending = autoStopFuture
+            autoStopFuture = null
+            if (pending != null && pending.cancel(false) && !destroyed && ProjectionState.running) {
+                ProjectionState.status = "车机蓝牙已重连，继续投屏"
+                updateNotification("车机打开 ${ProjectionState.accessUrl}")
+            }
+        }
+    }
+
+    private fun teardownPipDisplay(remote: IPrivilegedDisplayService?) {
+        synchronized(pipLock) {
+            val id = pipDisplayId
+            pipDisplayId = null
+            pipPackageName = null
+            pipActivityClassName = null
+            pipLandscape = false
+            ProjectionState.pipDisplayId = null
+            ProjectionState.pipPackageName = null
+            runCatching { pipEncoder?.close() }
+            pipEncoder = null
+            pipFrameStore.clear()
+            if (id != null && remote != null) {
+                runCatching { remote.releaseDisplay(id) }
+            }
+        }
+    }
+
+    private fun performSwipe(
+        direction: SwipeDirection,
+        targetPip: Boolean = false,
+    ): Boolean {
+        if (destroyed || inputExecutor.isShutdown) return false
+        val targetDisplayId = (if (targetPip) pipDisplayId else displayId) ?: return false
+        val activeRemote = privileged ?: return false
+        if (targetPip) pipEncoder?.notifyActivity() else encoder?.notifyActivity()
+        return try {
+            inputExecutor.execute {
+                val points = buildSwipePoints(direction)
+                val gestureId = touchpadGestureSeq.incrementAndGet()
+                var started = false
+                try {
+                    val first = points.first()
+                    started = activeRemote.injectTouch(
+                        targetDisplayId,
+                        gestureId,
+                        MotionEvent.ACTION_DOWN,
+                        first.first,
+                        first.second,
+                        0,
+                    )
+                    if (!started) return@execute
+                    for (index in 1 until points.size - 1) {
+                        if (destroyed) {
+                            runCatching { activeRemote.cancelTouch(targetDisplayId, gestureId) }
+                            return@execute
+                        }
+                        Thread.sleep(SWIPE_STEP_DELAY_MS)
+                        val (x, y) = points[index]
+                        activeRemote.injectTouch(
+                            targetDisplayId,
+                            gestureId,
+                            MotionEvent.ACTION_MOVE,
+                            x,
+                            y,
+                            0,
+                        )
+                    }
+                    Thread.sleep(SWIPE_STEP_DELAY_MS)
+                    val last = points.last()
+                    activeRemote.injectTouch(
+                        targetDisplayId,
+                        gestureId,
+                        MotionEvent.ACTION_UP,
+                        last.first,
+                        last.second,
+                        0,
+                    )
+                } catch (_: InterruptedException) {
+                    if (started) runCatching { activeRemote.cancelTouch(targetDisplayId, gestureId) }
+                    Thread.currentThread().interrupt()
+                } catch (error: Throwable) {
+                    if (started) runCatching { activeRemote.cancelTouch(targetDisplayId, gestureId) }
+                    Log.w(TAG, "Touchpad swipe failed: $direction", error)
+                }
+            }
+            true
+        } catch (_: RejectedExecutionException) {
+            false
+        }
+    }
+
+    private fun performBack(): Boolean {
+        if (destroyed || inputExecutor.isShutdown) return false
+        val targetDisplayId = displayId ?: return false
+        val activeRemote = privileged ?: return false
+        encoder?.notifyActivity()
+        return try {
+            inputExecutor.execute {
+                runCatching {
+                    activeRemote.injectKey(targetDisplayId, KeyEvent.KEYCODE_BACK)
+                }.onFailure { error ->
+                    Log.w(TAG, "Touchpad back key failed", error)
+                }
+            }
+            true
+        } catch (_: RejectedExecutionException) {
+            false
+        }
+    }
+
     companion object {
+        @Volatile
+        private var activeInstance: WeakReference<ProjectionService>? = null
+        private const val TOUCHPAD_GESTURE_ID_BASE = 10_000
+        private const val PIP_GESTURE_ID_OFFSET = 5_000
+        internal const val SWIPE_STEPS = 10
+        private const val SWIPE_STEP_DELAY_MS = 16L
+        const val PIP_DISPLAY_WIDTH = 432
+        const val PIP_DISPLAY_HEIGHT = 768
+        private const val PIP_DISPLAY_DENSITY_DPI = 180
+        private const val PIP_DISPLAY_FPS = 12
+        private const val PIP_JPEG_QUALITY = 76
+
+        internal fun buildSwipePoints(
+            direction: SwipeDirection,
+            steps: Int = SWIPE_STEPS,
+        ): List<Pair<Float, Float>> {
+            val count = steps.coerceAtLeast(2)
+            return List(count + 1) { index ->
+                val t = index.toFloat() / count.toFloat()
+                val x = direction.startX + (direction.endX - direction.startX) * t
+                val y = direction.startY + (direction.endY - direction.startY) * t
+                x to y
+            }
+        }
+
+        fun swipe(direction: SwipeDirection, targetPip: Boolean = false): Boolean =
+            activeInstance?.get()?.performSwipe(direction, targetPip) == true
+
+        fun sendBack(): Boolean =
+            activeInstance?.get()?.performBack() == true
+
+        fun scheduleAutoStop(delayMs: Long = 30_000L): Boolean {
+            val service = activeInstance?.get() ?: return false
+            service.scheduleAutoStopInternal(delayMs)
+            return true
+        }
+
+        fun cancelAutoStop(): Boolean {
+            val service = activeInstance?.get() ?: return false
+            service.cancelAutoStopInternal()
+            return true
+        }
+
+        fun syncQuietSpeaker() {
+            activeInstance?.get()?.quietSpeakerGuard?.syncVolumeState()
+        }
+
         private const val CHANNEL_ID = "navipilot_amap_projection"
         private const val TAG = "Amap2TeslaService"
         private const val NOTIFICATION_ID = 7101
@@ -664,10 +1468,14 @@ class ProjectionService : Service() {
         private const val JPEG_QUALITY = 86
         private const val WATCHDOG_INITIAL_DELAY_SECONDS = 2L
         private const val WATCHDOG_INTERVAL_SECONDS = 2L
+        private const val WAKE_LOCK_TIMEOUT_MS = 4L * 60L * 60L * 1000L
         private const val PRIVILEGED_RECONNECT_DELAY_SECONDS = 1L
         private const val PRIVILEGED_RECONNECT_INTERVAL_SECONDS = 2L
-        private const val CARPLAY_HOST_ACTIVITY =
-            "com.shilapi.xcertplay.CarPlayHostActivity"
+        private const val MAX_RECENT_PACKAGES = 12
+        private const val BLACK_SCREEN_THRESHOLD_MS = 6_000L
+        private const val STREAM_STALL_THRESHOLD_MS = 5_000L
+        private const val SELF_HEAL_COOLDOWN_MS = 20_000L
+        private const val MAX_SELF_HEAL_ATTEMPTS = 2
 
         fun start(
             context: Context,

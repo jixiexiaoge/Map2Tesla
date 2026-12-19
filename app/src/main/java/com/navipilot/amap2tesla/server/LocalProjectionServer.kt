@@ -3,6 +3,7 @@ package com.navipilot.amap2tesla.server
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.os.SystemClock
 import android.util.Log
 import com.navipilot.amap2tesla.ConnectionMode
 import com.navipilot.amap2tesla.ProjectionState
@@ -24,33 +25,70 @@ import java.util.Collections
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 class LocalProjectionServer private constructor(
     private val context: Context,
     val activePort: Int,
     private val frameStore: LatestFrameStore,
     private val controlSink: ControlSink,
-    private val statusProvider: () -> ProjectionServerStatus
+    private val statusProvider: () -> ProjectionServerStatus,
+    private val pipFrameStore: LatestFrameStore? = null,
+    private val onPipStreamClientsChanged: ((Int) -> Unit)? = null,
+    private val onStreamCongestion: (() -> Unit)? = null,
+    private val onPipStreamCongestion: (() -> Unit)? = null,
+    private val onClientActivity: (() -> Unit)? = null,
 ) : NanoWSD("0.0.0.0", activePort) {
     private val nextGestureId = AtomicInteger(1)
     private val nextStreamId = AtomicInteger(1)
     private val controlClients = AtomicInteger(0)
     private val streamClients = AtomicInteger(0)
     private val streamConnections = AtomicInteger(0)
+    private val pipStreamClients = AtomicInteger(0)
     private val viewportOwner = AtomicInteger(0)
     private val activeStreams = ConcurrentHashMap.newKeySet<InputStream>()
+    private val activeMainStream = AtomicReference<InputStream?>(null)
+    private val activePipStream = AtomicReference<InputStream?>(null)
+    @Volatile
+    private var lastClientActivityAtMillis = 0L
 
-    private fun trackStream(stream: InputStream): InputStream {
+    fun hasActiveStreamClients(): Boolean = streamClients.get() > 0
+
+    fun hasActiveClients(): Boolean {
+        if (streamClients.get() > 0 || controlClients.get() > 0 || pipStreamClients.get() > 0) {
+            return true
+        }
+        val lastActivity = lastClientActivityAtMillis
+        return lastActivity > 0L &&
+            (SystemClock.elapsedRealtime() - lastActivity) < CLIENT_ACTIVITY_WINDOW_MS
+    }
+
+    private fun recordClientActivity() {
+        lastClientActivityAtMillis = SystemClock.elapsedRealtime()
+        onClientActivity?.invoke()
+    }
+
+    private fun trackStream(
+        stream: InputStream,
+        slot: AtomicReference<InputStream?>? = null,
+    ): InputStream {
         val tracked = object : FilterInputStream(stream) {
             override fun close() {
                 try {
                     super.close()
                 } finally {
                     activeStreams.remove(this)
+                    slot?.compareAndSet(this, null)
                 }
             }
         }
         activeStreams.add(tracked)
+        if (slot != null) {
+            val previous = slot.getAndSet(tracked)
+            if (previous != null && previous !== tracked) {
+                runCatching { previous.close() }
+            }
+        }
         return tracked
     }
 
@@ -64,6 +102,7 @@ class LocalProjectionServer private constructor(
     override fun serveHttp(session: IHTTPSession): Response {
         return when (session.uri) {
             "/", "/index.html" -> {
+                recordClientActivity()
                 val html = context.assets.open("amap2tesla_player.html")
                 newChunkedResponse(Response.Status.OK, "text/html; charset=utf-8", html).apply {
                     addHeader("Cache-Control", "no-store, no-cache, must-revalidate")
@@ -71,6 +110,7 @@ class LocalProjectionServer private constructor(
                 }
             }
             "/stream" -> {
+                recordClientActivity()
                 val streamId = nextStreamId.getAndIncrement()
                 val activeClients = streamClients.incrementAndGet()
                 val totalConnections = streamConnections.incrementAndGet()
@@ -81,16 +121,22 @@ class LocalProjectionServer private constructor(
                 newChunkedResponse(
                     Response.Status.OK,
                     "multipart/x-mixed-replace; boundary=frame",
-                    trackStream(MjpegInputStream(frameStore) { durationMillis, frames, bytes ->
-                        val remainingClients = streamClients.updateAndGet {
-                            (it - 1).coerceAtLeast(0)
-                        }
-                        Log.w(
-                            TAG,
-                            "MJPEG closed stream=$streamId durationMs=$durationMillis " +
-                                "frames=$frames bytes=$bytes active=$remainingClients"
-                        )
-                    })
+                    trackStream(
+                        MjpegInputStream(
+                            frameStore = frameStore,
+                            onCongestion = onStreamCongestion,
+                        ) { durationMillis, frames, bytes ->
+                            val remainingClients = streamClients.updateAndGet {
+                                (it - 1).coerceAtLeast(0)
+                            }
+                            Log.w(
+                                TAG,
+                                "MJPEG closed stream=$streamId durationMs=$durationMillis " +
+                                    "frames=$frames bytes=$bytes active=$remainingClients"
+                            )
+                        },
+                        activeMainStream,
+                    )
                 ).apply {
                     addHeader("Cache-Control", "no-store, no-cache, must-revalidate")
                     addHeader("Pragma", "no-cache")
@@ -99,7 +145,41 @@ class LocalProjectionServer private constructor(
                     addHeader("Connection", "close")
                 }
             }
+            "/stream2" -> {
+                val store = pipFrameStore
+                    ?: return newFixedLengthResponse(Response.Status.NOT_FOUND, "text/plain", "PiP not enabled")
+                val streamId = nextStreamId.getAndIncrement()
+                val activeClients = pipStreamClients.incrementAndGet()
+                onPipStreamClientsChanged?.invoke(activeClients)
+                Log.w(TAG, "PiP MJPEG connected stream=$streamId active=$activeClients")
+                newChunkedResponse(
+                    Response.Status.OK,
+                    "multipart/x-mixed-replace; boundary=frame",
+                    trackStream(
+                        MjpegInputStream(
+                            frameStore = store,
+                            onCongestion = onPipStreamCongestion,
+                        ) { durationMillis, frames, bytes ->
+                            val remainingClients = pipStreamClients.updateAndGet {
+                                (it - 1).coerceAtLeast(0)
+                            }
+                            onPipStreamClientsChanged?.invoke(remainingClients)
+                            Log.w(
+                                TAG,
+                                "PiP MJPEG closed stream=$streamId durationMs=$durationMillis " +
+                                    "frames=$frames bytes=$bytes active=$remainingClients"
+                            )
+                        },
+                        activePipStream,
+                    )
+                ).apply {
+                    addHeader("Cache-Control", "no-store, no-cache, must-revalidate")
+                    addHeader("Pragma", "no-cache")
+                    addHeader("Connection", "close")
+                }
+            }
             "/health" -> {
+                recordClientActivity()
                 val metrics = frameStore.metrics()
                 val status = statusProvider()
                 val json = JSONObject()
@@ -118,9 +198,16 @@ class LocalProjectionServer private constructor(
                     .put("frameAgeMs", metrics.frameAgeMillis)
                     .put("streamClients", streamClients.get())
                     .put("streamConnections", streamConnections.get())
+                    .put("pipDisplayId", status.pipDisplayId ?: -1)
+                    .put("pipPackage", status.pipPackageName ?: "")
+                    .put("pipWidth", status.pipWidth)
+                    .put("pipHeight", status.pipHeight)
+                    .put("pipLandscape", status.pipLandscape)
+                    .put("pipStreamClients", pipStreamClients.get())
                     .put("controlClients", controlClients.get())
                     .put("currentPackage", status.currentPackageName ?: "")
                     .put("currentActivity", status.currentActivityClassName ?: "")
+                    .put("recentPackages", org.json.JSONArray(status.recentPackages))
                     .apply {
                         if (!status.appsJson.isNullOrBlank()) {
                             runCatching { put("apps", org.json.JSONArray(status.appsJson)) }
@@ -172,7 +259,8 @@ class LocalProjectionServer private constructor(
                 }
             }
         }.getOrDefault(emptySet())
-        if (packageName !in allowedPackages) {
+        val isLaunchable = context.packageManager.getLaunchIntentForPackage(packageName) != null
+        if (packageName !in allowedPackages && !isLaunchable) {
             return newFixedLengthResponse(Response.Status.NOT_FOUND, "text/plain", "Icon unavailable")
         }
 
@@ -220,6 +308,7 @@ class LocalProjectionServer private constructor(
         private val gestureId: Int
     ) : WebSocket(handshake) {
         override fun onOpen() {
+            recordClientActivity()
             controlClients.incrementAndGet()
             viewportOwner.compareAndSet(0, gestureId)
             send("""{"type":"ready","gestureId":$gestureId}""")
@@ -236,6 +325,7 @@ class LocalProjectionServer private constructor(
                     "remote=$initiatedByRemote reason=${reason.orEmpty()}"
             )
             controlSink.onCancel(gestureId)
+            controlSink.onPipCancel(gestureId)
             viewportOwner.compareAndSet(gestureId, 0)
             controlClients.updateAndGet {
                 (it - 1).coerceAtLeast(0)
@@ -243,6 +333,7 @@ class LocalProjectionServer private constructor(
         }
 
         override fun onMessage(message: WebSocketFrame) {
+            recordClientActivity()
             val response = try {
                 val json = JSONObject(message.textPayload)
                 if (json.optString("type") == "ping") {
@@ -272,24 +363,38 @@ class LocalProjectionServer private constructor(
                         val x = json.getDouble("x").toFloat()
                         val y = json.getDouble("y").toFloat()
                         val pointerId = json.optInt("pointerId", 0)
+                        val target = json.optString("target", "main")
                         if (action !in 0..3 || !x.isFinite() || !y.isFinite() ||
                             x !in 0f..1f || y !in 0f..1f
                         ) {
                             throw IllegalArgumentException("Invalid pointer event")
                         }
-                        controlSink.onPointer(
-                            gestureId,
-                            action,
-                            x,
-                            y,
-                            pointerId
-                        )
+                        if (target == "pip") {
+                            controlSink.onPipPointer(gestureId, action, x, y, pointerId)
+                        } else {
+                            controlSink.onPointer(gestureId, action, x, y, pointerId)
+                        }
                     }
-                    "key" -> controlSink.onKey(json.getInt("keyCode"))
+                    "key" -> {
+                        val keyCode = json.getInt("keyCode")
+                        if (json.optString("target", "main") == "pip") {
+                            controlSink.onPipKey(keyCode)
+                        } else {
+                            controlSink.onKey(keyCode)
+                        }
+                    }
                     "launchApp" -> controlSink.onLaunchPackage(
                         json.getString("packageName"),
                         json.optString("activityClassName").takeIf { it.isNotBlank() },
                     )
+                    "openPip" -> controlSink.onOpenPipPackage(
+                        json.getString("packageName"),
+                        json.optString("activityClassName").takeIf { it.isNotBlank() },
+                    )
+                    "closePip" -> controlSink.onClosePip()
+                    "swapPip" -> controlSink.onSwapPip()
+                    "togglePipOrientation" -> controlSink.onTogglePipOrientation()
+                    "forceStopApp" -> controlSink.onForceStopPackage(json.getString("packageName"))
                     else -> throw IllegalArgumentException("Unsupported control message")
                 }
                 JSONObject()
@@ -310,6 +415,7 @@ class LocalProjectionServer private constructor(
         override fun onException(exception: IOException) {
             Log.w(TAG, "Control socket exception gesture=$gestureId", exception)
             controlSink.onCancel(gestureId)
+            controlSink.onPipCancel(gestureId)
         }
     }
 
@@ -317,7 +423,8 @@ class LocalProjectionServer private constructor(
         private const val TAG = "Amap2TeslaServer"
         private const val SERVER_READ_TIMEOUT_MS = 0
         private const val ICON_SIZE = 96
-        private const val PLAYER_REVISION = "20261212-4"
+        private const val PLAYER_REVISION = "20261219-2"
+        private const val CLIENT_ACTIVITY_WINDOW_MS = 10_000L
         private val PACKAGE_NAME_PATTERN =
             Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+")
 
@@ -339,7 +446,12 @@ class LocalProjectionServer private constructor(
                 )
             },
             firstPort: Int = 8080,
-            attempts: Int = 20
+            attempts: Int = 20,
+            pipFrameStore: LatestFrameStore? = null,
+            onPipStreamClientsChanged: ((Int) -> Unit)? = null,
+            onStreamCongestion: (() -> Unit)? = null,
+            onPipStreamCongestion: (() -> Unit)? = null,
+            onClientActivity: (() -> Unit)? = null,
         ): LocalProjectionServer {
             var lastError: IOException? = null
             for (port in firstPort until firstPort + attempts) {
@@ -348,7 +460,12 @@ class LocalProjectionServer private constructor(
                     port,
                     frameStore,
                     controlSink,
-                    statusProvider
+                    statusProvider,
+                    pipFrameStore,
+                    onPipStreamClientsChanged,
+                    onStreamCongestion,
+                    onPipStreamCongestion,
+                    onClientActivity,
                 )
                 try {
                     server.start(SERVER_READ_TIMEOUT_MS, false)
@@ -444,6 +561,28 @@ interface ControlSink {
     fun onViewport(width: Int, height: Int): Boolean
 
     fun onLaunchPackage(packageName: String, activityClassName: String? = null): Boolean = false
+
+    fun onPipPointer(
+        gestureId: Int,
+        action: Int,
+        x: Float,
+        y: Float,
+        pointerId: Int,
+    ): Boolean = false
+
+    fun onPipCancel(gestureId: Int) = Unit
+
+    fun onPipKey(keyCode: Int): Boolean = false
+
+    fun onOpenPipPackage(packageName: String, activityClassName: String? = null): Boolean = false
+
+    fun onClosePip(): Boolean = false
+
+    fun onSwapPip(): Boolean = false
+
+    fun onTogglePipOrientation(): Boolean = false
+
+    fun onForceStopPackage(packageName: String): Boolean = false
 }
 
 data class ProjectionServerStatus(
@@ -459,15 +598,23 @@ data class ProjectionServerStatus(
     val currentPackageName: String? = null,
     val currentActivityClassName: String? = null,
     val appsJson: String? = null,
+    val pipDisplayId: Int? = null,
+    val pipPackageName: String? = null,
+    val pipWidth: Int = 0,
+    val pipHeight: Int = 0,
+    val pipLandscape: Boolean = false,
+    val recentPackages: List<String> = emptyList(),
 )
 
 private class MjpegInputStream(
     private val frameStore: LatestFrameStore,
+    private val onCongestion: (() -> Unit)? = null,
     private val onClosed: (durationMillis: Long, frames: Long, bytes: Long) -> Unit,
 ) : InputStream() {
     private val startedAt = android.os.SystemClock.elapsedRealtime()
     private val closeReported = AtomicBoolean(false)
     private var sequence = -1L
+    private var consecutiveSkipped = 0
     private var current = ByteArray(0)
     private var offset = 0
     private var frames = 0L
@@ -487,7 +634,17 @@ private class MjpegInputStream(
             if (closed) return -1
             val snapshot = frameStore.awaitAfter(sequence, 5_000) ?: continue
             if (closed) return -1
+            val prevSequence = sequence
             sequence = snapshot.sequence
+            if (prevSequence >= 0L && snapshot.sequence - prevSequence > 1L) {
+                consecutiveSkipped++
+                if (consecutiveSkipped >= 2) {
+                    consecutiveSkipped = 0
+                    onCongestion?.invoke()
+                }
+            } else {
+                consecutiveSkipped = 0
+            }
             val header = (
                 "--frame\r\n" +
                     "Content-Type: image/jpeg\r\n" +

@@ -20,8 +20,9 @@ function player() {
   let health = {
     running: true, width: 1280, height: 720, frameSequence: 10,
     frameAgeMs: 50, fps: 20, displayId: 1, interactive: true,
-    playerRevision: '20261025-1',
+    playerRevision: '20261219-2',
   };
+  const storage = new Map();
   class Socket {
     static OPEN = 1;
     static CONNECTING = 0;
@@ -38,6 +39,11 @@ function player() {
     },
     window: { addEventListener() {}, visualViewport: { width: 1280, height: 720, addEventListener() {} } },
     location: { protocol: 'http:', host: 'localhost', href: 'http://localhost/', replace() {} },
+    localStorage: {
+      getItem: key => (storage.has(key) ? storage.get(key) : null),
+      setItem: (key, value) => storage.set(key, String(value)),
+      removeItem: key => storage.delete(key),
+    },
     WebSocket: Socket, console, URL, AbortController, performance: { now: () => 5000 },
     setTimeout() {}, clearTimeout() {}, setInterval() {}, clearInterval() {},
     fetch: async (url, options) => {
@@ -100,20 +106,19 @@ test('viewport fallback sends actual visible dimensions using POST', async () =>
   }
 });
 
-test('native CarPlay activity selects the CarPlay browser presentation', async () => {
+test('default projection mode renders the standard browser presentation', async () => {
   const app = player();
   await vm.runInContext(`updateModePresentation({
-    running: true, currentActivity: CARPLAY_HOST_ACTIVITY, width: 1280, height: 720, fps: 20
+    running: true, width: 1280, height: 720, fps: 20
   })`, app.context);
-  assert.equal(app.nodes.get('statusTitle').textContent, 'CarPlay 正在准备');
-  assert.match(app.nodes.get('statusSubtitle').textContent, /CarPlay/);
+  assert.equal(app.nodes.get('statusTitle').textContent, '特投屏');
+  assert.match(app.nodes.get('statusSubtitle').textContent, /悬浮小窗/);
 });
 
 test('projection modes do not render the top-right debug badge', () => {
   const app = player();
   for (const health of [
     { running: true, width: 1280, height: 720, fps: 20 },
-    { running: true, currentActivity: 'com.shilapi.xcertplay.CarPlayHostActivity', fps: 20 },
     { running: true, interactive: false, fps: 20 },
   ]) {
     app.context.testHealth = health;

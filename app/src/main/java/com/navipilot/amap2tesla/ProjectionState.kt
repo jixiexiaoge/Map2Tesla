@@ -33,6 +33,12 @@ object ProjectionState {
     @Volatile
     var currentActivityClassName: String? = null
 
+    @Volatile
+    var pipDisplayId: Int? = null
+
+    @Volatile
+    var pipPackageName: String? = null
+
     fun reset(statusText: String = "未启动") {
         running = false
         status = statusText
@@ -44,5 +50,7 @@ object ProjectionState {
         targetFps = 0
         currentPackageName = null
         currentActivityClassName = null
+        pipDisplayId = null
+        pipPackageName = null
     }
 }

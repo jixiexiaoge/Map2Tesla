@@ -415,7 +415,6 @@ class PrivilegedDisplayService : IPrivilegedDisplayService.Stub() {
     ): Int {
         require(width > 0 && height > 0 && densityDpi > 0)
         require(surface.isValid)
-        releaseAllDisplays()
 
         val context = systemContext()
         if (Build.VERSION.SDK_INT == Build.VERSION_CODES.Q) {

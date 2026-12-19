@@ -25,6 +25,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "Navipilot"
 include(":app")
-include(":carplay-shared")
-include(":carplay-host")
  

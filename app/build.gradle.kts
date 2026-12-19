@@ -57,8 +57,8 @@ android {
         applicationId = "com.jixiexiaoge.map2tesla"
         minSdk = 29
         targetSdk = 35
-        versionCode = 26121202
-        versionName = "6.0"
+        versionCode = 26121901
+        versionName = "7.0"
         resourceConfigurations += listOf("zh", "en")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -206,7 +206,6 @@ android {
 
 dependencies {
 
-    implementation(project(":carplay-host"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.viewmodel.compose)

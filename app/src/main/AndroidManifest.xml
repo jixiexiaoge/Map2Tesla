@@ -15,6 +15,7 @@
     </queries>
 
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
@@ -26,7 +27,11 @@
     <uses-permission
         android:name="android.permission.WRITE_SECURE_SETTINGS"
         tools:ignore="ProtectedPermissions" />
+    <uses-permission
+        android:name="android.permission.BLUETOOTH"
+        android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application
         android:allowBackup="true"
@@ -80,6 +85,17 @@
                 android:value="Maintains the local fixed address used by the Navipilot Amap projection connection" />
         </service>
 
+        <!-- 应用内更新 APK 安装 FileProvider -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+
         <!-- 自有常驻特权守护进程 Binder 回传网关（运行时校验调用方 UID 仅为 0/2000/自身） -->
         <provider
             android:name="com.navipilot.amap2tesla.privileged.PrivilegedBridgeProvider"
@@ -91,6 +107,16 @@
         <receiver
             android:name="com.navipilot.amap2tesla.privileged.AdbPairingReceiver"
             android:exported="false" />
+
+        <!-- 车机蓝牙连接/断开自动启停投屏接收器 -->
+        <receiver
+            android:name="com.navipilot.amap2tesla.projection.BluetoothProjectionReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.bluetooth.device.action.ACL_CONNECTED" />
+                <action android:name="android.bluetooth.device.action.ACL_DISCONNECTED" />
+            </intent-filter>
+        </receiver>
 
     </application>
 
