@@ -4,10 +4,22 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- Widescreen bezel outline -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="3.2"
+        android:pathData="M29,31 H79 A5,5 0 0,1 84,36 V64 A5,5 0 0,1 79,69 H29 A5,5 0 0,1 24,64 V36 A5,5 0 0,1 29,31 Z" />
+    <!-- Navigation chevron -->
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M26,31 L32,25 L76,25 L82,31 L82,70 L76,76 L32,76 L26,70 Z"/>
+        android:pathData="M43.5,39.5 L53,59 L43.5,54.6 L34,59 Z" />
+    <!-- PiP floating card -->
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M48,42 L68,54 L48,66 Z"/>
+        android:pathData="M62,38.5 H75 A2.5,2.5 0 0,1 77.5,41 V59 A2.5,2.5 0 0,1 75,61.5 H62 A2.5,2.5 0 0,1 59.5,59 V41 A2.5,2.5 0 0,1 62,38.5 Z" />
+    <!-- Stand base -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M44,74 H64 A2,2 0 0,1 66,76 A2,2 0 0,1 64,78 H44 A2,2 0 0,1 42,76 A2,2 0 0,1 44,74 Z" />
 </vector>

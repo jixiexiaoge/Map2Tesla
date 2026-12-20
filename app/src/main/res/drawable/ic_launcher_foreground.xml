@@ -1,16 +1,100 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+
+    <!-- Dashboard mount neck & base -->
     <path
-        android:fillColor="#38BDF8"
-        android:pathData="M26,31 L32,25 L76,25 L82,31 L82,70 L76,76 L32,76 L26,70 Z"/>
+        android:fillColor="#4799C7"
+        android:pathData="M50.5,69.5 H57.5 V74.5 H50.5 Z" />
+    <path android:pathData="M43.5,74 H64.5 A2,2 0 0,1 66.5,76 A2,2 0 0,1 64.5,78 H43.5 A2,2 0 0,1 41.5,76 A2,2 0 0,1 43.5,74 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="41.5"
+                android:startY="76"
+                android:endX="66.5"
+                android:endY="76"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#38BDF8" />
+                <item android:offset="0.5" android:color="#BAE6FD" />
+                <item android:offset="1.0" android:color="#38BDF8" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Tesla widescreen outer bezel -->
+    <path android:pathData="M29,30 H79 A6,6 0 0,1 85,36 V64 A6,6 0 0,1 79,70 H29 A6,6 0 0,1 23,64 V36 A6,6 0 0,1 29,30 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="23"
+                android:startY="30"
+                android:endX="85"
+                android:endY="70"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#67E8F9" />
+                <item android:offset="0.5" android:color="#38BDF8" />
+                <item android:offset="1.0" android:color="#0284C7" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- OLED display canvas -->
+    <path android:pathData="M30,32.6 H78 A4.4,4.4 0 0,1 82.4,37 V63 A4.4,4.4 0 0,1 78,67.4 H30 A4.4,4.4 0 0,1 25.6,63 V37 A4.4,4.4 0 0,1 30,32.6 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="26"
+                android:startY="33"
+                android:endX="82"
+                android:endY="67"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#071324" />
+                <item android:offset="1.0" android:color="#0E2540" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Subtle top glass highlight -->
     <path
-        android:fillColor="#081A2B"
-        android:pathData="M31,34 L34,31 L74,31 L77,34 L77,67 L74,70 L34,70 L31,67 Z"/>
+        android:fillColor="#1AFFFFFF"
+        android:pathData="M30,32.6 H78 A4.4,4.4 0 0,1 82.4,37 V41 H25.6 V37 A4.4,4.4 0 0,1 30,32.6 Z" />
+
+    <!-- Primary navigation chevron (left main map view) -->
+    <path android:pathData="M43.5,38.5 L53.5,59.5 L43.5,54.8 L33.5,59.5 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="43.5"
+                android:startY="38.5"
+                android:endX="43.5"
+                android:endY="59.5"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#FFFFFF" />
+                <item android:offset="1.0" android:color="#7DD3FC" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Subtle route horizon bar under navigation arrow -->
     <path
-        android:fillColor="#E0F2FE"
-        android:pathData="M48,42 L68,54 L48,66 Z"/>
+        android:fillColor="#5538BDF8"
+        android:pathData="M35.5,62.5 H51.5 A1.1,1.1 0 0,1 52.6,63.6 A1.1,1.1 0 0,1 51.5,64.7 H35.5 A1.1,1.1 0 0,1 34.4,63.6 A1.1,1.1 0 0,1 35.5,62.5 Z" />
+
+    <!-- Floating PiP dual-screen glass card (right side) -->
+    <path
+        android:fillColor="#2E38BDF8"
+        android:strokeColor="#7DD3FC"
+        android:strokeWidth="1.4"
+        android:pathData="M62,37 H75.5 A3,3 0 0,1 78.5,40 V60 A3,3 0 0,1 75.5,63 H62 A3,3 0 0,1 59,60 V40 A3,3 0 0,1 62,37 Z" />
+    <!-- PiP card mini handle & content bars -->
+    <path
+        android:fillColor="#BAE6FD"
+        android:pathData="M65.8,39.8 H71.7 A0.9,0.9 0 0,1 72.6,40.7 A0.9,0.9 0 0,1 71.7,41.6 H65.8 A0.9,0.9 0 0,1 64.9,40.7 A0.9,0.9 0 0,1 65.8,39.8 Z" />
+    <path
+        android:fillColor="#CCFFFFFF"
+        android:pathData="M63,45.5 H74.5 A1.2,1.2 0 0,1 75.7,46.7 V53.3 A1.2,1.2 0 0,1 74.5,54.5 H63 A1.2,1.2 0 0,1 61.8,53.3 V46.7 A1.2,1.2 0 0,1 63,45.5 Z" />
+    <path
+        android:fillColor="#88BAE6FD"
+        android:pathData="M63.5,57.6 H74 A1,1 0 0,1 75,58.6 A1,1 0 0,1 74,59.6 H63.5 A1,1 0 0,1 62.5,58.6 A1,1 0 0,1 63.5,57.6 Z" />
 </vector>
