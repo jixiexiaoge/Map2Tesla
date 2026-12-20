@@ -1,13 +1,13 @@
 <div align="center">
 
-# 特投屏 8.1 · Map2Tesla
+# 特投屏 8.2 · Map2Tesla
 
 ### 特斯拉高清双屏投屏 + OpenPilot 智能领航引擎 · Tesla HD Dual-Screen Casting + OpenPilot Pilot Engine
 
 **免 Root · 免 Shizuku · 双屏画中画 · 高德/腾讯双地图领航 · 自动超车 & 智能调速 · 语音播报 & 行车记录 · 4.61 MB · 永久免费**  
 **No Root · No Shizuku · Dual-Screen PiP · Amap/Tencent Dual-Map Pilot · Auto Overtake & Smart Speed · Voice & Dashcam · 4.61 MB · Free Forever**
 
-[![Version](https://img.shields.io/badge/Version-8.1-0EA5E9?style=for-the-badge)](https://github.com/jixiexiaoge/Map2Tesla/releases)
+[![Version](https://img.shields.io/badge/Version-8.2-0EA5E9?style=for-the-badge)](https://github.com/jixiexiaoge/Map2Tesla/releases)
 [![APK Size](https://img.shields.io/badge/APK-4.61%20MB-10B981?style=for-the-badge)](https://github.com/jixiexiaoge/Map2Tesla/releases)
 [![Resolution](https://img.shields.io/badge/Tesla%20HD-1168×912%20@%20240dpi-6366F1?style=for-the-badge)](#核心亮点)
 [![Android](https://img.shields.io/badge/Android-10%2B%20(arm64)-3DDC84?style=for-the-badge)](#快速上手)
@@ -21,10 +21,16 @@
 
 ## 🇨🇳 中文介绍
 
-> **特投屏 8.1（Map2Tesla）** 是一款集 **特斯拉本地高清虚拟屏投屏** 与 **OpenPilot 智能领航伴侣** 于一体的 Android 车载引擎。
+> **特投屏 8.2（Map2Tesla）** 是一款集 **特斯拉本地高清虚拟屏投屏** 与 **OpenPilot 智能领航伴侣** 于一体的 Android 车载引擎。
 > 车机端**无需安装任何软件、无需拆车改硬件**——打开内置浏览器访问固定地址 `http://6.6.6.6:8080`，即可在大屏上流畅使用高德地图、腾讯地图、抖音影音等安卓应用；同时新增**「领航」独立页面**，自动识别高德车机版 / 腾讯地图车机版导航数据并通过 `7000 / 7714 / 7706` 端口与局域网 OpenPilot 设备实时互联。
 >
 > **承诺永久免费、无会员、无时长限制、无任何广告。**
+
+### v8.2 更新亮点
+
+- **准备页 / 投屏页紧凑化改版**：合并顶部标题栏，收紧卡片边距与圆角，准备页环境检测项精简为单行布局，同屏信息密度更高。
+- **CarPlay 替代提示**：已在投屏页底部注明内置 CarPlay 已移除，如需投屏 CarPlay，建议安装 **CarMore**、**CarUp**、**Display** 等支持 CarPlay 的工具并通过投屏槽位启动即可。
+- **细节修复**：修复准备页将可选项误计入缺失数量的问题，并修正浅色引导弹窗文字对比度。
 
 ### v8.1 / v8.0 更新亮点
 
@@ -57,10 +63,16 @@
 
 ## 🇬🇧 English Guide
 
-> **Map2Tesla 8.1** combines a **local HD Android virtual-display casting engine** for the Tesla in-car browser with an integrated **OpenPilot Pilot Companion**.
+> **Map2Tesla 8.2** combines a **local HD Android virtual-display casting engine** for the Tesla in-car browser with an integrated **OpenPilot Pilot Companion**.
 > **No car-side app installation, no hardware modification, no root, and no Shizuku/Stellar required.** Open `http://6.6.6.6:8080` in the Tesla browser for dual-screen PiP casting, and use the dedicated **Pilot** tab to automatically bridge Amap Auto / Tencent Auto navigation data to your LAN OpenPilot device over ports `7000 / 7714 / 7706`.
 >
 > **Free forever · No subscriptions · No time limits · Zero ads · 100% local LAN/hotspot traffic.**
+
+### What's New in v8.2
+
+- **Compact Setup & Cast Pages**: Merged top header bar, tighter card padding/spacing, and single-row environment check items on the Setup page.
+- **CarPlay Alternative Tip**: Added a clear note at the bottom of the Cast page explaining that built-in CarPlay has been removed and recommending CarPlay companion tools such as **CarMore**, **CarUp**, or **Display** launched through the app slots.
+- **UI & Counter Fixes**: Fixed the Setup missing-item counter so optional checks are excluded, and corrected light-dialog text contrast.
 
 ### What's New in v8.1 / v8.0
 
@@ -102,7 +114,7 @@
 
 ```text
 ┌──────────────────────────────────────────────────────────────────────┐
-│                  Android Phone · 特投屏 8.1 / Map2Tesla               │
+│                  Android Phone · 特投屏 8.2 / Map2Tesla               │
 │                                                                      │
 │  [ProjectionHome (Minimal Compose UI · Touchpad · BT Auto · Locale)] │
 │        │                                                             │

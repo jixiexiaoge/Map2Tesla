@@ -480,7 +480,7 @@ private fun SetupPage(
     PageLayout(
         title = tr("准备", "Setup"),
     ) {
-        val missingCount = checks.count { !it.ready }
+        val missingCount = checks.count { it.required && !it.ready }
         HeroCard(
             eyebrow = if (setupReady) "READY" else "SETUP",
             title = if (setupReady) {
@@ -640,7 +640,7 @@ private fun SetupStatusCard(check: SetupCheck) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             StatusDot(check.ready)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     check.title,
                     fontWeight = FontWeight.SemiBold,
@@ -649,26 +649,25 @@ private fun SetupStatusCard(check: SetupCheck) {
                 )
                 Text(check.detail, style = MaterialTheme.typography.bodySmall, color = MinimalSecondaryInk)
             }
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
             if (check.action != null) {
-                TextButton(onClick = check.action) { Text(check.actionText ?: "处理") }
+                TextButton(
+                    onClick = check.action,
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                ) {
+                    Text(check.actionText ?: tr("处理", "Fix"), style = MaterialTheme.typography.labelMedium)
+                }
             } else {
                 Text(
-                    if (check.ready) "已就绪" else "待配置",
+                    if (check.ready) tr("已就绪", "Ready") else tr("待配置", "Pending"),
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
                         .background(
                             if (check.ready) MinimalSuccess.copy(alpha = 0.12f)
                             else MinimalWarning.copy(alpha = 0.12f),
                         )
-                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
                     color = if (check.ready) MinimalSuccess else MinimalWarning,
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelSmall,
                 )
             }
         }
@@ -725,7 +724,7 @@ private fun PrivilegeSetupDialog(
                 )
                 Text(
                     "3. 配对完成后点击“一键激活”，后续重启手机后通常只需一键即可自动恢复。",
-                    color = Color(0xFFB8C7D9),
+                    color = MinimalSecondaryInk,
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
@@ -932,6 +931,7 @@ internal fun ProjectionPage(
         BluetoothAutoStartCard()
         LanguageSettingCard()
         GitHubUpdateCard()
+        CarPlayHintCard()
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
             TextButton(onClick = onOpenSponsorship) {
                 Text(tr("喜欢特投屏？自愿赞助支持开发", "Enjoy Map2Tesla? Support development"))
@@ -989,6 +989,28 @@ internal fun ProjectionPage(
             },
             onDismiss = { editingCustomSlot = null },
         )
+    }
+}
+
+@Composable
+private fun CarPlayHintCard() {
+    GlassCard {
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(
+                tr("CarPlay 投屏说明", "CarPlay Projection Tip"),
+                color = MinimalAccent,
+                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.titleSmall,
+            )
+            Text(
+                tr(
+                    "本应用已移除内置 CarPlay 功能以保持轻量稳定。如需使用 CarPlay，建议安装 CarMore、CarUp、Display 等支持 CarPlay 的工具，再添加到上方投屏应用槽位即可投屏出 CarPlay。",
+                    "Built-in CarPlay has been removed to keep the app lightweight and stable. To use CarPlay, install a CarPlay tool such as CarMore, CarUp, or Display and cast it via the app slots above.",
+                ),
+                color = MinimalSecondaryInk,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
     }
 }
 
@@ -1987,8 +2009,8 @@ private fun PageLayout(title: String, content: @Composable () -> Unit) {
                 .fillMaxWidth()
                 .statusBarsPadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 18.dp, vertical = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(9.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -2004,13 +2026,12 @@ private fun PageLayout(title: String, content: @Composable () -> Unit) {
                 Text(
                     tr("特投屏 ${BuildConfig.VERSION_NAME}", "Map2Tesla ${BuildConfig.VERSION_NAME}"),
                     color = MinimalInk,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
                 )
                 Spacer(Modifier.weight(1f))
-                Text("Minimal", color = MinimalSecondaryInk, style = MaterialTheme.typography.labelSmall)
+                Text(title, color = MinimalSecondaryInk, style = MaterialTheme.typography.labelLarge)
             }
-            Text(title, color = MinimalInk, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             content()
         }
     }
@@ -2022,25 +2043,25 @@ private fun HeroCard(eyebrow: String, title: String, body: String? = null) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(14.dp))
             .background(
                 Brush.horizontalGradient(
                     if (isLive) listOf(Color(0xFFFFFFFF), Color(0xFFF2F8F7))
                     else listOf(Color(0xFFFFFFFF), Color(0xFFF3F6FC)),
                 ),
             )
-            .border(1.dp, MinimalCardBorder, RoundedCornerShape(20.dp))
-            .padding(20.dp),
+            .border(1.dp, MinimalCardBorder, RoundedCornerShape(14.dp))
+            .padding(horizontal = 14.dp, vertical = 11.dp),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(
                 eyebrow,
                 color = if (isLive) MinimalSuccess else MinimalAccent,
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
             )
-            Text(title, color = MinimalInk, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            body?.let { Text(it, color = MinimalSecondaryInk, style = MaterialTheme.typography.bodyMedium) }
+            Text(title, color = MinimalInk, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            body?.let { Text(it, color = MinimalSecondaryInk, style = MaterialTheme.typography.bodySmall) }
         }
     }
 }
@@ -2050,12 +2071,16 @@ private fun GlassCard(content: @Composable ColumnScope.() -> Unit) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, MinimalCardBorder, RoundedCornerShape(18.dp)),
-        shape = RoundedCornerShape(18.dp),
+            .border(1.dp, MinimalCardBorder, RoundedCornerShape(14.dp)),
+        shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = MinimalCard),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
+        Column(
+            Modifier.padding(horizontal = 13.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp),
+            content = content,
+        )
     }
 }
 
