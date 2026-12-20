@@ -7,10 +7,11 @@ package com.navipilot.amap2tesla.privileged
  * App 侧通过 `PING` / `probeCapabilities()` 中的 `iface=N` 识别旧版守护进程并自动重启。
  */
 object PrivilegedContract {
-    const val INTERFACE_VERSION = 2
+    const val INTERFACE_VERSION = 3
 
     const val METHOD_REGISTER_DAEMON = "registerDaemon"
     const val EXTRA_DISPLAY_BINDER = "displayBinder"
+    const val EXTRA_LOGCAT_BINDER = "logcatBinder"
     const val EXTRA_INTERFACE_VERSION = "ifaceVersion"
     const val EXTRA_DAEMON_UID = "daemonUid"
     const val EXTRA_DAEMON_PID = "daemonPid"

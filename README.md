@@ -1,14 +1,14 @@
 <div align="center">
 
-# 特投屏 7.1 · Map2Tesla
+# 特投屏 8.1 · Map2Tesla
 
-### 让特斯拉大屏秒变「高清双屏安卓车机」 · Turn Your Tesla Screen into an HD Dual-Screen Android Head Unit
+### 特斯拉高清双屏投屏 + OpenPilot 智能领航引擎 · Tesla HD Dual-Screen Casting + OpenPilot Pilot Engine
 
-**免 Root · 免 Stellar/Shizuku · 双屏画中画 · 按需休眠省电 · 中英双语 · 仅 2.45 MB · 永久免费 · 零广告**  
-**No Root · No Shizuku · Dual-Screen PiP · Auto Idle Sleep · Bilingual CN/EN · 2.45 MB · Free Forever · Zero Ads**
+**免 Root · 免 Shizuku · 双屏画中画 · 高德/腾讯双地图领航 · 自动超车 & 智能调速 · 语音播报 & 行车记录 · 4.61 MB · 永久免费**  
+**No Root · No Shizuku · Dual-Screen PiP · Amap/Tencent Dual-Map Pilot · Auto Overtake & Smart Speed · Voice & Dashcam · 4.61 MB · Free Forever**
 
-[![Version](https://img.shields.io/badge/Version-7.1-0EA5E9?style=for-the-badge)](https://github.com/jixiexiaoge/Map2Tesla/releases)
-[![APK Size](https://img.shields.io/badge/APK-2.45%20MB-10B981?style=for-the-badge)](https://github.com/jixiexiaoge/Map2Tesla/releases)
+[![Version](https://img.shields.io/badge/Version-8.1-0EA5E9?style=for-the-badge)](https://github.com/jixiexiaoge/Map2Tesla/releases)
+[![APK Size](https://img.shields.io/badge/APK-4.61%20MB-10B981?style=for-the-badge)](https://github.com/jixiexiaoge/Map2Tesla/releases)
 [![Resolution](https://img.shields.io/badge/Tesla%20HD-1168×912%20@%20240dpi-6366F1?style=for-the-badge)](#核心亮点)
 [![Android](https://img.shields.io/badge/Android-10%2B%20(arm64)-3DDC84?style=for-the-badge)](#快速上手)
 [![License](https://img.shields.io/badge/License-GPL--3.0-F59E0B?style=for-the-badge)](LICENSE)
@@ -21,20 +21,26 @@
 
 ## 🇨🇳 中文介绍
 
-> **特投屏 7.1（Map2Tesla）** 是一款专为特斯拉车机浏览器打造的 **Android 端本地高清虚拟屏投屏引擎**。
-> 车机端**无需安装任何软件、无需拆车改硬件**——打开内置浏览器访问固定地址 `http://6.6.6.6:8080`，即可在大屏上流畅使用高德地图、百度地图、抖音影音等安卓应用，并支持**主屏导航 + 悬浮小窗双开**、**上车蓝牙自动启停**、**无人连接自动休眠省电**以及**中英文自适应与手动切换**。
+> **特投屏 8.1（Map2Tesla）** 是一款集 **特斯拉本地高清虚拟屏投屏** 与 **OpenPilot 智能领航伴侣** 于一体的 Android 车载引擎。
+> 车机端**无需安装任何软件、无需拆车改硬件**——打开内置浏览器访问固定地址 `http://6.6.6.6:8080`，即可在大屏上流畅使用高德地图、腾讯地图、抖音影音等安卓应用；同时新增**「领航」独立页面**，自动识别高德车机版 / 腾讯地图车机版导航数据并通过 `7000 / 7714 / 7706` 端口与局域网 OpenPilot 设备实时互联。
 >
 > **承诺永久免费、无会员、无时长限制、无任何广告。**
 
-### v7.1 更新亮点
+### v8.1 / v8.0 更新亮点
 
-- **全新自适应 App 图标**：深海蓝青渐变背景 + 车机宽屏边框 + 发光导航箭头 + 右侧悬浮画中画卡片，原生支持 Android 13+ 主题单色图标。
-- **中英文自适应 + 手动语言切换**：默认跟随系统语言（英文系统自动显示英文与 `Map2Tesla`，中文及其他语言默认中文与 `特投屏`），并在「准备 / 投屏」页提供「跟随系统 / 中文 / English」一键手动切换，实时生效并持久化保存。
-- **赞助与反馈入口升级**：赞助弹窗新增开源项目地址、作者 GitHub 主页与反馈邮箱（`zhudongjer@gmail.com`）直达超链接，欢迎随时邮件交流建议。
+- **全新「领航」页面（Pilot）**：
+  - **高德车机版 / 腾讯车机版双源自动识别**：后台运行时自动抓取导航路况、限速、转向与目的地数据，页面实时展示当前模式（未启动导航 / 高德模式 / 腾讯模式）与数据状态，支持点击切换「自动 / 锁定高德 / 锁定腾讯」。
+  - **局域网 OpenPilot 自动发现与三端口互联**：自动扫描局域网车机 IP（也支持手动指定），打通 `7000`（实时仪表盘遥测 / ATC 参数 / 目的地推送）、`7714`（导航流）与 `7706`（心跳 / 变道控车 / GPS 兜底）。
+  - **顶部全宽实时驾驶仪表卡**：无外框深色沉浸仪表，实时展示车速、限速、车道几何、跟车与连接状态，点击设备徽章即可快速管理端口与 IP。
+  - **全满 3×3 九宫格快捷控车**：
+    - 第一排：**自动超车**（接入 `CompactTelemetry` 实时决策评估）、**智能调速**（动态限速下发 + 高速匝道提前减速）、**ATC 档位切换**（0~3 档）；
+    - 第二排：**向左变道**、**向右变道**、**语音播报开关**（内置 7 套变道/超车/确认原生 MP3 音效 + 转向灯盲区有车中文 TTS 提醒）；
+    - 第三排：**一键回家**、**一键去公司**（长按编辑，支持「使用当前定位」一键填入 WGS-84 坐标）、**行车记录**（全屏沉浸式行程列表、Media3 视频回放与 HUD 轨迹同步，支持系统返回键退出）。
+- **前台保活与极简统一体验**：新增 `PilotForegroundService` 后台保活（适配 Android 14+），领航页与准备/投屏页统一极简浅色风格，底部三 Tab 导航栏高度优化为紧凑 `54dp`，支持全应用中英文双语切换。
 
-### v7.0 核心特性继承
+### v7.x 核心特性继承
 
-- **极简浅色 UI & 极致轻量（2.45 MB）**：专注安卓虚拟屏投屏体验，移除冗余模块，启动更快、内存占用更低。
+- **极简浅色 UI & 轻量精简（4.61 MB）**：专注车载虚拟屏投屏与 OpenPilot 领航体验，启动更快、内存占用低。
 - **虚拟屏按需休眠与自动唤醒（`DisplayIdleTracker`）**：车机浏览器关闭或切走超过 **60 秒** 无连接时，自动释放主/副虚拟屏、编码器与 `WakeLock`，仅保留轻量 HTTP 服务待命；浏览器重新打开即**秒级自动唤醒**，大幅降低发热与耗电。
 - **自适应画质 + 拥塞降质 + 静止降帧（`QualityController`）**：弱网波动不卡死，静止画面自动降频省电。
 - **双虚拟屏画中画 + 后台任务管理**：主屏 `1168×912` + 副屏 `432×768` 独立渲染编码，支持自由左右磁吸拖放、折叠停编与车机端后台任务一键切换/结束。
@@ -51,16 +57,19 @@
 
 ## 🇬🇧 English Guide
 
-> **Map2Tesla 7.1** is a **local HD Android virtual-display casting engine** built for the Tesla in-car browser.
-> **No car-side app installation, no hardware modification, no root, and no Shizuku/Stellar required.** Simply open `http://6.6.6.6:8080` in the Tesla browser to run Android navigation, media, and everyday apps smoothly on the center screen — complete with **dual-screen Picture-in-Picture (PiP)**, **Bluetooth auto-start/stop**, **automatic idle sleep**, and **bilingual CN/EN support**.
+> **Map2Tesla 8.1** combines a **local HD Android virtual-display casting engine** for the Tesla in-car browser with an integrated **OpenPilot Pilot Companion**.
+> **No car-side app installation, no hardware modification, no root, and no Shizuku/Stellar required.** Open `http://6.6.6.6:8080` in the Tesla browser for dual-screen PiP casting, and use the dedicated **Pilot** tab to automatically bridge Amap Auto / Tencent Auto navigation data to your LAN OpenPilot device over ports `7000 / 7714 / 7706`.
 >
 > **Free forever · No subscriptions · No time limits · Zero ads · 100% local LAN/hotspot traffic.**
 
-### What's New in v7.1
+### What's New in v8.1 / v8.0
 
-- **Refreshed Adaptive App Icon**: Modern deep-navy & cyan gradient icon featuring a Tesla widescreen frame, glowing navigation chevron, and translucent PiP card, with Android 13+ monochrome themed icon support.
-- **Bilingual Support (Auto + Manual Switcher)**: Automatically adapts to English (`Map2Tesla`) on English devices and defaults to Chinese (`特投屏`) otherwise, plus an in-app **Auto / 中文 / English** switcher on both Setup and Cast pages that applies immediately.
-- **Direct Project & Feedback Links**: Added clickable links to the GitHub repository, author profile, and feedback email (`zhudongjer@gmail.com`) in the sponsorship dialog.
+- **Dedicated Pilot Tab (`领航`)**:
+  - **Auto Dual-Map Ingestion**: Automatically detects and captures navigation data from **Amap Auto** and **Tencent Auto** in the background, displaying active mode and live data-received badges with one-tap mode switching (Auto / Amap / Tencent).
+  - **OpenPilot LAN Discovery & 3-Port Sync**: Auto-discovers LAN OpenPilot hosts (with manual IP override) and bridges port `7000` (telemetry dashboard, ATC params, destination push), `7714` (navigation stream), and `7706` (heartbeat, lane-change commands, GPS fallback).
+  - **Full-Width Live Driving Dashboard**: Edge-to-edge dark dashboard card at the top showing speed, limits, lane geometry, and connection status.
+  - **Full 3×3 Quick Control Grid**: **Auto Overtake** (live `CompactTelemetry` decision loop), **Smart Speed** (dynamic speed limit sync + highway ramp pre-deceleration), **ATC Mode (0–3)**, **Lane Change Left / Right**, **Voice Prompts** (7 built-in MP3 audio cues + blind-spot TTS warnings), **Go Home / Go Work** (with one-tap current GPS fill), and full-screen **Trip Center** dashcam replay powered by Media3.
+- **Compact Navigation & Bilingual Polish**: Compact `54dp` 3-tab bottom bar, foreground service keep-alive (`PilotForegroundService`), and full CN/EN support.
 
 ### Core Highlights
 
@@ -74,7 +83,7 @@
 | **Quiet Phone Speaker Guard** | `QuietSpeakerGuard` mutes phone speaker when no BT/headset audio is active | Prevents audio leaking from the phone speaker while preserving Tesla Bluetooth audio |
 | **Built-in Wireless ADB** | In-app Wireless Debugging pairing & `PrivilegedDaemonHost` | Zero dependency on third-party tools like Shizuku or Stellar |
 | **Fixed Tesla URL** | `http://6.6.6.6:8080` (Tesla Mode) or auto-detected LAN IPv4 | Bookmark once in the Tesla browser; non-persistent VPN setup never routes normal phone traffic |
-| **Ultra-Lightweight** | **2.45 MB** R8-shrunk arm64 Release APK | Fast install, tiny footprint, built-in GitHub Release update checker |
+| **Compact & Fast** | **4.61 MB** R8-shrunk arm64 Release APK (with Media3 & Pilot engine) | Fast install, tiny footprint, built-in GitHub Release update checker |
 
 ### Quick Start (3 Steps)
 
@@ -93,7 +102,7 @@
 
 ```text
 ┌──────────────────────────────────────────────────────────────────────┐
-│                  Android Phone · 特投屏 7.1 / Map2Tesla               │
+│                  Android Phone · 特投屏 8.1 / Map2Tesla               │
 │                                                                      │
 │  [ProjectionHome (Minimal Compose UI · Touchpad · BT Auto · Locale)] │
 │        │                                                             │
@@ -133,7 +142,7 @@ Requirements: JDK 11, Android SDK 35, NDK / CMake.
 # Build Debug APK / 构建 Debug 包
 .\gradlew.bat :app:assembleDebug
 
-# Build Release APK (R8 shrunk, ~2.45 MB) / 构建 Release 包
+# Build Release APK (R8 shrunk, ~4.61 MB) / 构建 Release 包
 .\gradlew.bat :app:assembleRelease
 ```
 

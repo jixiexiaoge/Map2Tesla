@@ -9,6 +9,9 @@
         <package android:name="com.baidu.naviauto" />
         <package android:name="com.tencent.wecarnavi" />
         <intent>
+            <action android:name="com.tencent.wecarnavi.sdk.NaviSdkService" />
+        </intent>
+        <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
@@ -17,8 +20,13 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -107,6 +115,34 @@
         <receiver
             android:name="com.navipilot.amap2tesla.privileged.AdbPairingReceiver"
             android:exported="false" />
+
+        <!-- 领航后台保活与双地图导航采集服务 -->
+        <service
+            android:name="com.jixiexiaoge.drivingassist.pilot.PilotForegroundService"
+            android:enabled="true"
+            android:exported="false"
+            android:stopWithTask="false"
+            android:foregroundServiceType="location|specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Keeps navigation data bridge and OpenPilot LAN link alive in background" />
+        </service>
+
+        <!-- 高德车机版广播静态兜底接收器 -->
+        <receiver
+            android:name="com.jixiexiaoge.drivingassist.AmapAutoStaticReceiver"
+            android:exported="true"
+            android:enabled="true">
+            <intent-filter android:priority="1000">
+                <action android:name="AUTONAVI_STANDARD_BROADCAST_SEND" />
+                <action android:name="AMAP_BROADCAST_SEND" />
+                <action android:name="AUTONAVI_BROADCAST_SEND" />
+                <action android:name="AMAP_NAVI_ACTION_UPDATE" />
+                <action android:name="AMAP_NAVI_ACTION_TURN" />
+                <action android:name="AMAP_NAVI_ACTION_ROUTE" />
+                <action android:name="AMAP_NAVI_ACTION_LOCATION" />
+            </intent-filter>
+        </receiver>
 
         <!-- 车机蓝牙连接/断开自动启停投屏接收器 -->
         <receiver

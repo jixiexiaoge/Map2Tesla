@@ -40,6 +40,7 @@ object PrivilegedBridge {
 
     data class DaemonBinders(
         val display: IPrivilegedDisplayService,
+        val logcat: IPrivilegedLogcatService,
         val rawDisplayBinder: IBinder,
         val ifaceVersion: Int,
         val uid: Int,
@@ -48,6 +49,7 @@ object PrivilegedBridge {
 
     private val lock = Any()
     @Volatile private var cachedDisplay: IBinder? = null
+    @Volatile private var cachedLogcat: IBinder? = null
     @Volatile private var cachedIface: Int = 0
     @Volatile private var cachedUid: Int = -1
     @Volatile private var cachedPid: Int = -1
@@ -62,6 +64,7 @@ object PrivilegedBridge {
         synchronized(lock) {
             runCatching { cachedDisplay?.unlinkToDeath(deathRecipient, 0) }
             cachedDisplay = null
+            cachedLogcat = null
             cachedIface = 0
             cachedUid = -1
             cachedPid = -1
@@ -70,31 +73,35 @@ object PrivilegedBridge {
 
     fun onDaemonBindersReceived(
         displayBinder: IBinder?,
+        logcatBinder: IBinder?,
         ifaceVersion: Int,
         daemonUid: Int,
         daemonPid: Int,
     ) {
-        if (displayBinder == null) return
+        if (displayBinder == null || logcatBinder == null) return
         synchronized(lock) {
             runCatching { cachedDisplay?.unlinkToDeath(deathRecipient, 0) }
             cachedDisplay = displayBinder
+            cachedLogcat = logcatBinder
             cachedIface = ifaceVersion
             cachedUid = daemonUid
             cachedPid = daemonPid
             runCatching { displayBinder.linkToDeath(deathRecipient, 0) }
             pendingLatch?.countDown()
         }
-        Log.i(TAG, "Received daemon binder: uid=$daemonUid pid=$daemonPid iface=$ifaceVersion")
+        Log.i(TAG, "Received daemon binders: uid=$daemonUid pid=$daemonPid iface=$ifaceVersion")
     }
 
     fun cachedBindersIfAlive(): DaemonBinders? {
         synchronized(lock) {
             val d = cachedDisplay ?: return null
-            if (!d.isBinderAlive || cachedIface < PrivilegedContract.INTERFACE_VERSION) {
+            val l = cachedLogcat ?: return null
+            if (!d.isBinderAlive || !l.isBinderAlive || cachedIface < PrivilegedContract.INTERFACE_VERSION) {
                 return null
             }
             return DaemonBinders(
                 display = IPrivilegedDisplayService.Stub.asInterface(d),
+                logcat = IPrivilegedLogcatService.Stub.asInterface(l),
                 rawDisplayBinder = d,
                 ifaceVersion = cachedIface,
                 uid = cachedUid,

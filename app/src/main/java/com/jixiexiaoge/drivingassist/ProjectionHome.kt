@@ -40,6 +40,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -106,6 +107,7 @@ import com.navipilot.amap2tesla.projection.BluetoothAutoStartConfig
 import com.navipilot.amap2tesla.projection.BluetoothAutoStartPrefs
 import com.navipilot.amap2tesla.projection.PairedBluetoothDevice
 import com.navipilot.amap2tesla.projection.QuietSpeakerPrefs
+import com.jixiexiaoge.drivingassist.pilot.PilotPage
 import com.navipilot.amap2tesla.ProjectionState
 import com.navipilot.amap2tesla.network.TeslaVirtualIpService
 import com.navipilot.amap2tesla.privileged.AdbWirelessActivator
@@ -127,6 +129,7 @@ import kotlinx.coroutines.withTimeout
 private enum class AppPage(val zhLabel: String, val enLabel: String, val icon: String) {
     SETUP("准备", "Setup", "●"),
     PROJECTION("投屏", "Cast", "↗"),
+    PILOT("领航", "Pilot", "◎"),
 }
 
 private data class SetupCheck(
@@ -211,6 +214,7 @@ fun ProjectionHome() {
         val currentPageReady = when (currentPage) {
             AppPage.SETUP -> true
             AppPage.PROJECTION -> setupReady
+            AppPage.PILOT -> true
         }
         if (!currentPageReady) {
             currentPage = AppPage.SETUP
@@ -226,6 +230,11 @@ fun ProjectionHome() {
             autoStartProjection = true
             currentPage = AppPage.PROJECTION
         }
+    }
+
+    var pilotFullscreen by remember { mutableStateOf(false) }
+    LaunchedEffect(currentPage) {
+        if (currentPage != AppPage.PILOT) pilotFullscreen = false
     }
 
     Column(
@@ -252,47 +261,71 @@ fun ProjectionHome() {
                     onAutoStartConsumed = { autoStartProjection = false },
                     onOpenSponsorship = { showSponsorQrDialog = true },
                 )
+                AppPage.PILOT -> PilotPage(
+                    onFullscreenChange = { pilotFullscreen = it },
+                )
             }
         }
-        NavigationBar(
+        if (!pilotFullscreen) Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, MinimalCardBorder),
-            containerColor = MinimalCard,
-            tonalElevation = 0.dp,
+                .background(MinimalCard)
+                .border(1.dp, MinimalCardBorder)
+                .navigationBarsPadding()
+                .height(54.dp)
+                .padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceEvenly,
         ) {
             AppPage.entries.forEach { page ->
                 val enabled = when (page) {
                     AppPage.SETUP -> true
                     AppPage.PROJECTION -> setupReady
+                    AppPage.PILOT -> true
                 }
-                NavigationBarItem(
-                    selected = currentPage == page,
-                    enabled = enabled,
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = MinimalAccent,
-                        selectedTextColor = MinimalAccent,
-                        indicatorColor = MinimalAccent.copy(alpha = 0.12f),
-                        unselectedIconColor = MinimalSecondaryInk,
-                        unselectedTextColor = MinimalSecondaryInk,
-                    ),
-                    onClick = {
-                        if (!enabled) {
-                            Toast.makeText(
-                                context,
-                                AppLocale.pick(AppLocale.isEnglish(context), "请先完成准备页的配置", "Please finish setup first"),
-                                Toast.LENGTH_SHORT,
-                            ).show()
-                            return@NavigationBarItem
+                val selected = currentPage == page
+                val tint = when {
+                    selected -> MinimalAccent
+                    enabled -> MinimalSecondaryInk
+                    else -> MinimalSecondaryInk.copy(alpha = 0.45f)
+                }
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (selected) MinimalAccent.copy(alpha = 0.10f) else Color.Transparent)
+                        .clickable {
+                            if (!enabled) {
+                                Toast.makeText(
+                                    context,
+                                    AppLocale.pick(AppLocale.isEnglish(context), "请先完成准备页的配置", "Please finish setup first"),
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                                return@clickable
+                            }
+                            if (currentPage == AppPage.PROJECTION && page == AppPage.SETUP) {
+                                ProjectionService.stop(context)
+                            }
+                            currentPage = page
                         }
-                        if (currentPage == AppPage.PROJECTION && page != currentPage) {
-                            ProjectionService.stop(context)
-                        }
-                        currentPage = page
-                    },
-                    icon = { Text(page.icon, fontWeight = FontWeight.Bold) },
-                    label = { Text(tr(page.zhLabel, page.enLabel), maxLines = 1, style = MaterialTheme.typography.labelSmall) },
-                )
+                        .padding(vertical = 5.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Text(
+                        text = page.icon,
+                        color = tint,
+                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                    Text(
+                        text = tr(page.zhLabel, page.enLabel),
+                        color = tint,
+                        maxLines = 1,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                    )
+                }
             }
         }
     }
