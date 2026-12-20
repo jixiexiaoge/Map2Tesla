@@ -124,9 +124,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 
-private enum class AppPage(val label: String, val icon: String) {
-    SETUP("准备", "●"),
-    PROJECTION("投屏", "↗"),
+private enum class AppPage(val zhLabel: String, val enLabel: String, val icon: String) {
+    SETUP("准备", "Setup", "●"),
+    PROJECTION("投屏", "Cast", "↗"),
 }
 
 private data class SetupCheck(
@@ -278,7 +278,11 @@ fun ProjectionHome() {
                     ),
                     onClick = {
                         if (!enabled) {
-                            Toast.makeText(context, "请先完成准备页的配置", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(
+                                context,
+                                AppLocale.pick(AppLocale.isEnglish(context), "请先完成准备页的配置", "Please finish setup first"),
+                                Toast.LENGTH_SHORT,
+                            ).show()
                             return@NavigationBarItem
                         }
                         if (currentPage == AppPage.PROJECTION && page != currentPage) {
@@ -287,7 +291,7 @@ fun ProjectionHome() {
                         currentPage = page
                     },
                     icon = { Text(page.icon, fontWeight = FontWeight.Bold) },
-                    label = { Text(page.label, maxLines = 1, style = MaterialTheme.typography.labelSmall) },
+                    label = { Text(tr(page.zhLabel, page.enLabel), maxLines = 1, style = MaterialTheme.typography.labelSmall) },
                 )
             }
         }
@@ -332,46 +336,58 @@ private fun rememberSetupChecks(
 
     return listOf(
         SetupCheck(
-            title = "Android 版本",
+            title = tr("Android 版本", "Android Version"),
             ready = androidSupported,
-            detail = if (androidSupported) "当前系统支持虚拟屏投屏" else "需要 Android 10 或更高版本",
+            detail = if (androidSupported) {
+                tr("当前系统支持虚拟屏投屏", "Virtual display projection is supported")
+            } else {
+                tr("需要 Android 10 或更高版本", "Requires Android 10 or higher")
+            },
         ),
         SetupCheck(
-            title = "通知权限",
+            title = tr("通知权限", "Notifications"),
             ready = notificationReady,
-            detail = if (notificationReady) "前台投屏服务通知可正常显示" else "请允许通知，投屏服务需要前台运行",
-            actionText = if (!notificationReady) "授权通知" else null,
+            detail = if (notificationReady) {
+                tr("前台投屏服务通知可正常显示", "Foreground service notifications enabled")
+            } else {
+                tr("请允许通知，投屏服务需要前台运行", "Allow notifications for foreground casting")
+            },
+            actionText = if (!notificationReady) tr("授权通知", "Allow") else null,
             action = if (!notificationReady) ({ notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }) else null,
         ),
         SetupCheck(
-            title = "网络连接",
+            title = tr("网络连接", "Network"),
             ready = networkReady,
             detail = when {
-                connectionMode == ConnectionMode.TESLA -> "Tesla 模式将在投屏启动时自动开启手机热点"
-                networkReady -> "已连接网络，浏览器可访问本机服务"
-                else -> "请连接手机热点或同一局域网 Wi-Fi"
+                connectionMode == ConnectionMode.TESLA -> tr("Tesla 模式将在投屏启动时自动开启手机热点", "Tesla mode enables hotspot automatically on start")
+                networkReady -> tr("已连接网络，浏览器可访问本机服务", "Connected; browser can reach local server")
+                else -> tr("请连接手机热点或同一局域网 Wi-Fi", "Connect hotspot or same Wi-Fi LAN")
             },
-            actionText = "Wi-Fi 设置",
+            actionText = tr("Wi-Fi 设置", "Wi-Fi"),
             action = { context.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) },
         ),
         SetupCheck(
-            title = "投屏应用",
+            title = tr("投屏应用", "Apps to Cast"),
             ready = projectionAppsReady,
-            detail = if (projectionAppsReady) "可在投屏页的六个位置选择应用，无需预装车机地图" else "请先安装至少一个可启动的应用",
+            detail = if (projectionAppsReady) {
+                tr("可在投屏页的六个位置选择应用，无需预装车机地图", "Pick up to 6 apps on the Cast tab")
+            } else {
+                tr("请先安装至少一个可启动的应用", "Install at least one launchable app")
+            },
         ),
         SetupCheck(
-            title = "内置虚拟屏服务",
+            title = tr("内置虚拟屏服务", "Virtual Display Daemon"),
             ready = daemonReady,
             detail = when {
-                daemonReady -> daemonDetail.ifBlank { "内置常驻特权守护进程已就绪" }
+                daemonReady -> daemonDetail.ifBlank { tr("内置常驻特权守护进程已就绪", "Built-in privileged daemon ready") }
                 activatorState.phase != AdbWirelessActivator.Phase.IDLE ->
-                    activatorState.message.ifBlank { "正在通过无线调试激活内置服务…" }
-                else -> "无需第三方工具，使用本机内置无线调试一键激活"
+                    activatorState.message.ifBlank { tr("正在通过无线调试激活内置服务…", "Activating via Wireless Debugging…") }
+                else -> tr("无需第三方工具，使用本机内置无线调试一键激活", "One-tap activation via built-in Wireless Debugging")
             },
             actionText = when {
                 daemonReady -> null
-                activating -> "激活中…"
-                else -> "一键激活"
+                activating -> tr("激活中…", "Activating…")
+                else -> tr("一键激活", "Activate")
             },
             action = if (!daemonReady && !activating) {
                 { AdbWirelessActivator.activate(context) }
@@ -385,14 +401,14 @@ private fun rememberSetupChecks(
                     ?.isIgnoringBatteryOptimizations(context.packageName) == true
             }.getOrDefault(false)
             SetupCheck(
-                title = "锁屏后台保活",
+                title = tr("锁屏后台保活", "Background Keep-Alive"),
                 ready = ignoringBattery,
                 detail = if (ignoringBattery) {
-                    "已加入系统电池优化白名单，锁屏可持续后台投屏"
+                    tr("已加入系统电池优化白名单，锁屏可持续后台投屏", "Exempt from battery optimization for screen-off casting")
                 } else {
-                    "建议允许忽略电池优化，防止锁屏后系统暂停投屏或断网"
+                    tr("建议允许忽略电池优化，防止锁屏后系统暂停投屏或断网", "Recommended to keep casting active when screen is locked")
                 },
-                actionText = if (!ignoringBattery) "允许后台" else null,
+                actionText = if (!ignoringBattery) tr("允许后台", "Allow") else null,
                 action = if (!ignoringBattery) {
                     {
                         val requestIntent = Intent(
@@ -429,15 +445,20 @@ private fun SetupPage(
     var showPrivilegeGuide by remember { mutableStateOf(false) }
 
     PageLayout(
-        title = "准备",
+        title = tr("准备", "Setup"),
     ) {
+        val missingCount = checks.count { !it.ready }
         HeroCard(
             eyebrow = if (setupReady) "READY" else "SETUP",
-            title = if (setupReady) "环境已就绪" else "还差 ${checks.count { !it.ready }} 项配置",
-            body = if (setupReady) {
-                "可以开始投屏（高清特斯拉比例 1168×912）"
+            title = if (setupReady) {
+                tr("环境已就绪", "Ready to Cast")
             } else {
-                "完成以下检查后解锁全部功能"
+                tr("还差 $missingCount 项配置", "$missingCount item(s) remaining")
+            },
+            body = if (setupReady) {
+                tr("可以开始投屏（高清特斯拉比例 1168×912）", "Ready for Tesla widescreen casting (1168×912)")
+            } else {
+                tr("完成以下检查后解锁全部功能", "Complete the required checks below")
             },
         )
         UsageNoticeCard()
@@ -463,12 +484,13 @@ private fun SetupPage(
                 },
             )
         }
+        LanguageSettingCard()
         Button(
             enabled = setupReady,
             onClick = onContinue,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Text("一键投屏")
+            Text(tr("一键投屏", "Start Casting"))
         }
     }
     if (showPrivilegeGuide) {
@@ -774,11 +796,15 @@ internal fun ProjectionPage(
     }
 
     PageLayout(
-        title = "投屏",
+        title = tr("投屏", "Cast"),
     ) {
         HeroCard(
             eyebrow = if (running) "LIVE" else "PROJECTION",
-            title = if (running) "${selectedApp.displayName} 投屏运行中" else "选择喜欢的 App，自由投屏",
+            title = if (running) {
+                tr("${selectedApp.displayName} 投屏运行中", "Casting ${selectedApp.displayName}")
+            } else {
+                tr("选择喜欢的 App，自由投屏", "Pick an app to cast")
+            },
         )
         if (running) {
             VirtualTouchpadCard(
@@ -790,8 +816,12 @@ internal fun ProjectionPage(
         UsageNoticeCard()
         GlassCard {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("投屏应用", color = MinimalInk, fontWeight = FontWeight.Bold)
-                Text("六个位置均可自定义，点击已选应用可更换或清除。", color = MinimalSecondaryInk, style = MaterialTheme.typography.bodySmall)
+                Text(tr("投屏应用", "Apps"), color = MinimalInk, fontWeight = FontWeight.Bold)
+                Text(
+                    tr("六个位置均可自定义，点击已选应用可更换或清除。", "6 customizable slots. Tap the selected app to change or clear."),
+                    color = MinimalSecondaryInk,
+                    style = MaterialTheme.typography.bodySmall,
+                )
                 AppGrid(
                     apps = projectionApps,
                     selectedApp = selectedApp,
@@ -800,7 +830,11 @@ internal fun ProjectionPage(
                         if (app.customSlotIndex != null && !running && (!app.installed || app.packageName == selectedApp.packageName)) {
                             editingCustomSlot = app.customSlotIndex
                         } else if (!app.installed) {
-                            Toast.makeText(context, "请先设置或安装 ${app.displayName}", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(
+                                context,
+                                AppLocale.pick(AppLocale.isEnglish(context), "请先设置或安装 ${app.displayName}", "Please configure or install ${app.displayName}"),
+                                Toast.LENGTH_SHORT,
+                            ).show()
                         } else if (running && app.packageName != selectedApp.packageName) {
                             pendingSwitchApp = app
                         } else {
@@ -809,7 +843,7 @@ internal fun ProjectionPage(
                         }
                     },
                 )
-                Text("投屏方式", color = MinimalInk, fontWeight = FontWeight.Bold)
+                Text(tr("投屏方式", "Connection Mode"), color = MinimalInk, fontWeight = FontWeight.Bold)
                 ConnectionModeSelector(
                     selected = mode,
                     enabled = !running && !preparing,
@@ -819,7 +853,11 @@ internal fun ProjectionPage(
                     },
                 )
                 AccessUrlCard(mode = mode, running = running)
-                Text("状态 · ${ProjectionState.status}", color = MinimalSecondaryInk, style = MaterialTheme.typography.bodySmall)
+                Text(
+                    "${tr("状态", "Status")} · ${ProjectionState.status}",
+                    color = MinimalSecondaryInk,
+                    style = MaterialTheme.typography.bodySmall,
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Button(
                         modifier = Modifier.weight(1f),
@@ -827,38 +865,43 @@ internal fun ProjectionPage(
                         onClick = {
                             when {
                                 !daemonReady ->
-                                    Toast.makeText(context, "请先在“准备”页面激活内置虚拟屏服务", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(
+                                        context,
+                                        AppLocale.pick(AppLocale.isEnglish(context), "请先在“准备”页面激活内置虚拟屏服务", "Please activate the virtual display daemon on Setup first"),
+                                        Toast.LENGTH_SHORT,
+                                    ).show()
                                 mode == ConnectionMode.TESLA && !TeslaVirtualIpService.isReady() ->
                                     VpnService.prepare(context)?.let(vpnPermission::launch) ?: startSelectedProjection()
                                 else -> startSelectedProjection()
                             }
                         },
-                    ) { Text("免费开始投屏") }
+                    ) { Text(tr("免费开始投屏", "Start Casting")) }
                     OutlinedButton(enabled = running || preparing, onClick = {
                         startJob?.cancel()
                         ProjectionService.stop(context)
-                    }) { Text("停止") }
+                    }) { Text(tr("停止", "Stop")) }
                 }
             }
         }
         if (selectedApp.target == MapProjectionTarget.AMAP_AUTO) {
             GlassCard {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("高德快捷导航", color = MinimalInk, fontWeight = FontWeight.Bold)
+                    Text(tr("高德快捷导航", "Amap Shortcuts"), color = MinimalInk, fontWeight = FontWeight.Bold)
                     Row {
-                        Button(onClick = { sendAmapShortcut(context, 0) }) { Text("回家") }
+                        Button(onClick = { sendAmapShortcut(context, 0) }) { Text(tr("回家", "Home")) }
                         Spacer(Modifier.width(12.dp))
-                        Button(onClick = { sendAmapShortcut(context, 1) }) { Text("公司") }
+                        Button(onClick = { sendAmapShortcut(context, 1) }) { Text(tr("公司", "Work")) }
                     }
                 }
             }
         }
         QuietSpeakerCard()
         BluetoothAutoStartCard()
+        LanguageSettingCard()
         GitHubUpdateCard()
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
             TextButton(onClick = onOpenSponsorship) {
-                Text("喜欢特投屏？自愿赞助支持开发")
+                Text(tr("喜欢特投屏？自愿赞助支持开发", "Enjoy Map2Tesla? Support development"))
             }
         }
     }
@@ -866,8 +909,15 @@ internal fun ProjectionPage(
     pendingSwitchApp?.let { app ->
         AlertDialog(
             onDismissRequest = { pendingSwitchApp = null },
-            title = { Text("切换投屏应用？") },
-            text = { Text("当前投屏会先自动断开，然后将 ${app.displayName} 推送到新的虚拟屏。") },
+            title = { Text(tr("切换投屏应用？", "Switch App?")) },
+            text = {
+                Text(
+                    tr(
+                        "当前投屏会先自动断开，然后将 ${app.displayName} 推送到新的虚拟屏。",
+                        "The current session will disconnect and cast ${app.displayName} to a new virtual display.",
+                    ),
+                )
+            },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -877,12 +927,12 @@ internal fun ProjectionPage(
                         startProjectionForApp(app, stopCurrent = true)
                     },
                 ) {
-                    Text("切换")
+                    Text(tr("切换", "Switch"))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { pendingSwitchApp = null }) {
-                    Text("取消")
+                    Text(tr("取消", "Cancel"))
                 }
             },
         )
@@ -913,9 +963,17 @@ internal fun ProjectionPage(
 private fun UsageNoticeCard() {
     GlassCard {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("永久免费 · 极简专注", color = MinimalSuccess, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleSmall)
             Text(
-                "所有投屏功能不限时、无需会员。赞助完全自愿，不影响任何功能。",
+                tr("永久免费 · 极简专注", "Free Forever · Minimalist"),
+                color = MinimalSuccess,
+                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.titleSmall,
+            )
+            Text(
+                tr(
+                    "所有投屏功能不限时、无需会员。赞助完全自愿，不影响任何功能。",
+                    "All casting features are unlimited with no subscription required.",
+                ),
                 color = MinimalSecondaryInk,
                 style = MaterialTheme.typography.bodySmall,
             )
@@ -934,9 +992,12 @@ private fun QuietSpeakerCard() {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("投屏静音手机外放", color = MinimalInk, fontWeight = FontWeight.SemiBold)
+                Text(tr("投屏静音手机外放", "Mute Phone Speaker"), color = MinimalInk, fontWeight = FontWeight.SemiBold)
                 Text(
-                    "未连蓝牙/耳机时自动静音手机扬声器；连接特斯拉蓝牙音频时自动放行，退出投屏恢复原音量。",
+                    tr(
+                        "未连蓝牙/耳机时自动静音手机扬声器；连接特斯拉蓝牙音频时自动放行，退出投屏恢复原音量。",
+                        "Automatically mute phone speaker unless Bluetooth/headset is active; restores volume on stop.",
+                    ),
                     color = MinimalSecondaryInk,
                     style = MaterialTheme.typography.bodySmall,
                 )
@@ -957,11 +1018,20 @@ private fun QuietSpeakerCard() {
 @Composable
 private fun GitHubUpdateCard() {
     val context = LocalContext.current
+    val isEn = rememberIsEnglish()
     val scope = rememberCoroutineScope()
     var checking by remember { mutableStateOf(false) }
     var downloading by remember { mutableStateOf(false) }
     var progress by remember { mutableIntStateOf(0) }
-    var statusText by remember { mutableStateOf("当前版本 v${BuildConfig.VERSION_NAME} · GitHub Release 自动更新") }
+    var statusText by remember(isEn) {
+        mutableStateOf(
+            AppLocale.pick(
+                isEn,
+                "当前版本 v${BuildConfig.VERSION_NAME} · GitHub Release 自动更新",
+                "Version v${BuildConfig.VERSION_NAME} · GitHub Release Updates",
+            ),
+        )
+    }
     var updateInfo by remember { mutableStateOf<GitHubReleaseInfo?>(null) }
 
     GlassCard {
@@ -972,34 +1042,46 @@ private fun GitHubUpdateCard() {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("版本与更新", color = MinimalInk, fontWeight = FontWeight.SemiBold)
+                    Text(tr("版本与更新", "Version & Updates"), color = MinimalInk, fontWeight = FontWeight.SemiBold)
                     Text(statusText, color = MinimalSecondaryInk, style = MaterialTheme.typography.bodySmall)
                 }
                 OutlinedButton(
                     enabled = !checking && !downloading,
                     onClick = {
                         checking = true
-                        statusText = "正在检查 GitHub 最新版本…"
+                        statusText = AppLocale.pick(isEn, "正在检查 GitHub 最新版本…", "Checking GitHub releases…")
                         scope.launch {
                             val result = GitHubUpdateManager.checkForUpdate(BuildConfig.VERSION_NAME)
                             checking = false
                             when (result) {
                                 is UpdateCheckResult.UpdateAvailable -> {
                                     updateInfo = result.release
-                                    statusText = "发现新版本 ${result.release.tagName}（当前 v${BuildConfig.VERSION_NAME}）"
+                                    statusText = AppLocale.pick(
+                                        isEn,
+                                        "发现新版本 ${result.release.tagName}（当前 v${BuildConfig.VERSION_NAME}）",
+                                        "Update available: ${result.release.tagName} (current v${BuildConfig.VERSION_NAME})",
+                                    )
                                 }
                                 is UpdateCheckResult.UpToDate -> {
                                     updateInfo = null
-                                    statusText = "已是最新版本 v${result.currentVersion}"
+                                    statusText = AppLocale.pick(
+                                        isEn,
+                                        "已是最新版本 v${result.currentVersion}",
+                                        "Up to date (v${result.currentVersion})",
+                                    )
                                 }
                                 is UpdateCheckResult.Error -> {
-                                    statusText = "检查失败：${result.message}"
+                                    statusText = AppLocale.pick(
+                                        isEn,
+                                        "检查失败：${result.message}",
+                                        "Check failed: ${result.message}",
+                                    )
                                 }
                             }
                         }
                     },
                 ) {
-                    Text(if (checking) "检查中…" else "检查更新")
+                    Text(if (checking) tr("检查中…", "Checking…") else tr("检查更新", "Check"))
                 }
             }
             val pending = updateInfo
@@ -1023,28 +1105,34 @@ private fun GitHubUpdateCard() {
                     onClick = {
                         downloading = true
                         progress = 0
-                        statusText = "正在下载 ${pending.tagName}…"
+                        statusText = AppLocale.pick(isEn, "正在下载 ${pending.tagName}…", "Downloading ${pending.tagName}…")
                         scope.launch {
                             val downloadResult = GitHubUpdateManager.downloadApk(context, pending) { pct ->
                                 progress = pct
                             }
                             downloading = false
                             downloadResult.onSuccess { apkFile ->
-                                statusText = "下载完成，正在拉起安装…"
+                                statusText = AppLocale.pick(isEn, "下载完成，正在拉起安装…", "Downloaded, launching installer…")
                                 runCatching {
                                     if (!GitHubUpdateManager.installApk(context, apkFile)) {
-                                        statusText = "请授予安装未知应用权限后重试"
+                                        statusText = AppLocale.pick(isEn, "请授予安装未知应用权限后重试", "Allow installing unknown apps and retry")
                                     }
                                 }.onFailure { err ->
-                                    statusText = "无法拉起安装：${err.rootMessage()}"
+                                    statusText = AppLocale.pick(isEn, "无法拉起安装：${err.rootMessage()}", "Install failed: ${err.rootMessage()}")
                                 }
                             }.onFailure { err ->
-                                statusText = "下载失败：${err.rootMessage()}"
+                                statusText = AppLocale.pick(isEn, "下载失败：${err.rootMessage()}", "Download failed: ${err.rootMessage()}")
                             }
                         }
                     },
                 ) {
-                    Text(if (downloading) "下载中 $progress%" else "下载并安装 ${pending.tagName}")
+                    Text(
+                        if (downloading) {
+                            tr("下载中 $progress%", "Downloading $progress%")
+                        } else {
+                            tr("下载并安装 ${pending.tagName}", "Download & Install ${pending.tagName}")
+                        },
+                    )
                 }
             }
         }
@@ -1159,14 +1247,14 @@ private fun AppPickerDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("设置自定义 App ${slotIndex + 1}") },
+        title = { Text(tr("设置自定义 App ${slotIndex + 1}", "Custom App Slot ${slotIndex + 1}")) },
         text = {
             Column(
                 modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (apps.isEmpty()) {
-                    Text("没有找到可选择的应用。", color = Color(0xFF64748B))
+                    Text(tr("没有找到可选择的应用。", "No launchable apps found."), color = Color(0xFF64748B))
                 } else {
                     apps.forEach { app ->
                         Row(
@@ -1199,12 +1287,12 @@ private fun AppPickerDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("取消")
+                Text(tr("取消", "Cancel"))
             }
         },
         dismissButton = {
             TextButton(onClick = onClear) {
-                Text("清空")
+                Text(tr("清空", "Clear"))
             }
         },
     )
@@ -1242,7 +1330,11 @@ private fun ConnectionModeSelector(
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    if (mode == ConnectionMode.TESLA) "Tesla 固定地址" else "局域网地址",
+                    if (mode == ConnectionMode.TESLA) {
+                        tr("Tesla 固定地址", "Tesla Fixed IP")
+                    } else {
+                        tr("局域网地址", "LAN IP")
+                    },
                     color = if (active) MinimalAccent else MinimalSecondaryInk,
                     fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                     textAlign = TextAlign.Center,
@@ -1251,7 +1343,11 @@ private fun ConnectionModeSelector(
         }
     }
     if (!enabled) {
-        Text("运行中不可切换连接方式", color = MinimalSecondaryInk, style = MaterialTheme.typography.bodySmall)
+        Text(
+            tr("运行中不可切换连接方式", "Cannot switch mode while casting"),
+            color = MinimalSecondaryInk,
+            style = MaterialTheme.typography.bodySmall,
+        )
     }
 }
 
@@ -1298,12 +1394,12 @@ private fun BluetoothAutoStartCard() {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("上车蓝牙自动启停", color = MinimalInk, fontWeight = FontWeight.SemiBold)
+                    Text(tr("上车蓝牙自动启停", "Bluetooth Auto-Start"), color = MinimalInk, fontWeight = FontWeight.SemiBold)
                     Text(
                         text = if (config.deviceName != null) {
-                            "已绑定：${config.deviceName}"
+                            tr("已绑定：${config.deviceName}", "Bound: ${config.deviceName}")
                         } else {
-                            "连上车机蓝牙自动开投，下车断开自动停"
+                            tr("连上车机蓝牙自动开投，下车断开自动停", "Auto-start casting when car Bluetooth connects")
                         },
                         color = MinimalSecondaryInk,
                         style = MaterialTheme.typography.bodySmall,
@@ -1329,7 +1425,13 @@ private fun BluetoothAutoStartCard() {
                     modifier = Modifier.weight(1f),
                     onClick = { requestOrOpenPicker() },
                 ) {
-                    Text(if (config.deviceAddress == null) "选择车机蓝牙" else "更换车机蓝牙")
+                    Text(
+                        if (config.deviceAddress == null) {
+                            tr("选择车机蓝牙", "Select Car Bluetooth")
+                        } else {
+                            tr("更换车机蓝牙", "Change Device")
+                        },
+                    )
                 }
                 if (config.deviceAddress != null) {
                     TextButton(
@@ -1343,7 +1445,7 @@ private fun BluetoothAutoStartCard() {
                             )
                         },
                     ) {
-                        Text("清除", color = Color(0xFF94A3B8))
+                        Text(tr("清除", "Clear"), color = Color(0xFF94A3B8))
                     }
                 }
             }
@@ -1354,7 +1456,10 @@ private fun BluetoothAutoStartCard() {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "蓝牙断开 ${config.disconnectGraceSeconds} 秒后自动停止",
+                        text = tr(
+                            "蓝牙断开 ${config.disconnectGraceSeconds} 秒后自动停止",
+                            "Auto-stop ${config.disconnectGraceSeconds}s after Bluetooth disconnects",
+                        ),
                         color = MinimalSecondaryInk,
                         style = MaterialTheme.typography.bodySmall,
                     )
@@ -1476,16 +1581,16 @@ private fun VirtualTouchpadCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("虚拟屏触摸板", color = MinimalInk, fontWeight = FontWeight.SemiBold)
+                Text(tr("虚拟屏触摸板", "Virtual Touchpad"), color = MinimalInk, fontWeight = FontWeight.SemiBold)
                 if (pipReady) {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         TouchpadTargetChip(
-                            label = "主屏",
+                            label = tr("主屏", "Main"),
                             selected = !targetPip,
                             onClick = { targetPip = false },
                         )
                         TouchpadTargetChip(
-                            label = "悬浮窗",
+                            label = tr("悬浮窗", "PiP"),
                             selected = targetPip,
                             onClick = { targetPip = true },
                         )
@@ -1493,9 +1598,9 @@ private fun VirtualTouchpadCard(
                 } else {
                     Text(
                         text = when {
-                            !ready -> "等待虚拟屏就绪"
-                            feedbackLabel != null -> "已发送 $feedbackLabel"
-                            else -> "支持上下左右滑动"
+                            !ready -> tr("等待虚拟屏就绪", "Waiting for display")
+                            feedbackLabel != null -> tr("已发送 $feedbackLabel", "Sent $feedbackLabel")
+                            else -> tr("支持上下左右滑动", "Swipe in any direction")
                         },
                         color = if (feedbackLabel != null) MinimalSuccess else MinimalSecondaryInk,
                         style = MaterialTheme.typography.labelMedium,
@@ -1645,13 +1750,13 @@ private fun AccessUrlCard(
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Text("浏览器地址", color = MinimalSecondaryInk, style = MaterialTheme.typography.labelMedium)
+        Text(tr("浏览器地址", "Browser URL"), color = MinimalSecondaryInk, style = MaterialTheme.typography.labelMedium)
         Text(url, color = MinimalAccent, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Text(
             if (running) {
-                "在 Tesla 浏览器打开此地址"
+                tr("在 Tesla 浏览器打开此地址", "Open this URL in the Tesla browser")
             } else {
-                "默认端口 8080"
+                tr("默认端口 8080", "Default port 8080")
             },
             color = MinimalSecondaryInk,
             style = MaterialTheme.typography.bodySmall,
@@ -1660,12 +1765,91 @@ private fun AccessUrlCard(
 }
 
 @Composable
+private fun LanguageSettingCard() {
+    val context = LocalContext.current
+    LaunchedEffect(context) { AppLocale.load(context) }
+    val selected by AppLocale.preference.collectAsState()
+
+    GlassCard {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(tr("显示语言", "Display Language"), color = MinimalInk, fontWeight = FontWeight.SemiBold)
+                Text(
+                    tr("支持自动跟随系统（默认中文）或手动固定语言。", "Follow system (defaults to Chinese) or pick manually."),
+                    color = MinimalSecondaryInk,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(MinimalContainer)
+                    .border(1.dp, MinimalCardBorder, RoundedCornerShape(14.dp))
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                val options = listOf(
+                    LanguagePreference.SYSTEM to tr("跟随系统", "Auto"),
+                    LanguagePreference.ZH to "中文",
+                    LanguagePreference.EN to "English",
+                )
+                options.forEach { (pref, label) ->
+                    val active = selected == pref
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(if (active) MinimalCard else Color.Transparent)
+                            .border(
+                                width = if (active) 1.dp else 0.dp,
+                                color = if (active) MinimalCardBorder else Color.Transparent,
+                                shape = RoundedCornerShape(11.dp),
+                            )
+                            .clickable { AppLocale.setPreference(context, pref) }
+                            .padding(vertical = 9.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            label,
+                            color = if (active) MinimalAccent else MinimalSecondaryInk,
+                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                            style = MaterialTheme.typography.bodySmall,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun SponsorQrDialog(
     onDismiss: () -> Unit,
 ) {
+    val context = LocalContext.current
+    val isEn = rememberIsEnglish()
+    val repoUrl = "https://github.com/jixiexiaoge/Map2Tesla"
+    val githubUrl = "https://github.com/jixiexiaoge"
+    val feedbackEmail = "zhudongjer@gmail.com"
+
+    fun openExternalLink(uriString: String) {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(uriString)).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { context.startActivity(intent) }.onFailure {
+            Toast.makeText(
+                context,
+                AppLocale.pick(isEn, "未找到可打开链接的应用", "No app found to open link"),
+                Toast.LENGTH_SHORT,
+            ).show()
+        }
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("自愿赞助支持开发") },
+        title = { Text(tr("自愿赞助支持开发", "Voluntary Sponsorship")) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -1674,23 +1858,91 @@ private fun SponsorQrDialog(
             ) {
                 Image(
                     painter = painterResource(R.drawable.sponsor),
-                    contentDescription = "赞助收款码",
+                    contentDescription = tr("赞助收款码", "Sponsorship QR code"),
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(Color.White)
                         .padding(12.dp)
-                        .heightIn(max = 320.dp),
+                        .heightIn(max = 300.dp),
                 )
                 Text(
-                    "感谢支持特投屏！本软件永久免费，赞助完全自愿，可截图扫码或用另一台设备自由扫码支持。",
+                    tr(
+                        "感谢支持特投屏！本软件永久免费，赞助完全自愿，可截图扫码或用另一台设备自由扫码支持。",
+                        "Thanks for supporting Map2Tesla! This app is free forever; sponsorship is completely voluntary.",
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                 )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(MinimalContainer)
+                        .border(1.dp, MinimalCardBorder, RoundedCornerShape(14.dp))
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    SponsorLinkRow(
+                        label = tr("开源项目地址", "Project Repository"),
+                        displayText = "github.com/jixiexiaoge/Map2Tesla",
+                        onClick = { openExternalLink(repoUrl) },
+                    )
+                    SponsorLinkRow(
+                        label = tr("作者 GitHub 主页", "Author GitHub"),
+                        displayText = "github.com/jixiexiaoge",
+                        onClick = { openExternalLink(githubUrl) },
+                    )
+                    SponsorLinkRow(
+                        label = tr("反馈与建议邮箱", "Feedback Email"),
+                        displayText = feedbackEmail,
+                        onClick = {
+                            val mailIntent = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$feedbackEmail")).apply {
+                                putExtra(
+                                    Intent.EXTRA_SUBJECT,
+                                    AppLocale.pick(isEn, "特投屏 v${BuildConfig.VERSION_NAME} 反馈建议", "Map2Tesla v${BuildConfig.VERSION_NAME} Feedback"),
+                                )
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            runCatching { context.startActivity(mailIntent) }.onFailure {
+                                openExternalLink("mailto:$feedbackEmail")
+                            }
+                        },
+                    )
+                    Text(
+                        tr("有任何想法或问题，欢迎随时发送邮件沟通。", "Have ideas or feedback? Feel free to email anytime."),
+                        color = MinimalSecondaryInk,
+                        style = MaterialTheme.typography.labelSmall,
+                    )
+                }
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("关闭") }
+            TextButton(onClick = onDismiss) { Text(tr("关闭", "Close")) }
         },
     )
+}
+
+@Composable
+private fun SponsorLinkRow(
+    label: String,
+    displayText: String,
+    onClick: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 4.dp, horizontal = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(label, color = MinimalSecondaryInk, style = MaterialTheme.typography.labelSmall)
+        Text(
+            "$displayText ↗",
+            color = MinimalAccent,
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.SemiBold,
+        )
+    }
 }
 
 @Composable
@@ -1716,7 +1968,12 @@ private fun PageLayout(title: String, content: @Composable () -> Unit) {
                         .clip(CircleShape)
                         .background(MinimalAccent),
                 )
-                Text("特投屏 ${BuildConfig.VERSION_NAME}", color = MinimalInk, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                Text(
+                    tr("特投屏 ${BuildConfig.VERSION_NAME}", "Map2Tesla ${BuildConfig.VERSION_NAME}"),
+                    color = MinimalInk,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                )
                 Spacer(Modifier.weight(1f))
                 Text("Minimal", color = MinimalSecondaryInk, style = MaterialTheme.typography.labelSmall)
             }
