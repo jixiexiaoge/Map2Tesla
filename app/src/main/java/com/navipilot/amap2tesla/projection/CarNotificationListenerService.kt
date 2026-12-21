@@ -4,7 +4,7 @@ import android.app.Notification
 import android.content.Context
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
-import android.util.Log
+import com.navipilot.amap2tesla.ProjectionState
 import java.util.concurrent.atomic.AtomicLong
 
 data class CarNotificationBanner(
@@ -18,7 +18,9 @@ data class CarNotificationBanner(
 
 object CarNotificationStore {
     private const val PREFS_NAME = "navipilot_car_notification"
-    private const val KEY_ENABLED = "banner_enabled"
+    // Require opt-in even on upgrades from versions with automatic listener access.
+    private const val KEY_ENABLED = "banner_opt_in"
+    private const val KEY_CONTENT = "include_content"
     private const val BANNER_TTL_MS = 8_000L
 
     private val idCounter = AtomicLong(1L)
@@ -27,47 +29,58 @@ object CarNotificationStore {
 
     fun isEnabled(context: Context): Boolean {
         return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getBoolean(KEY_ENABLED, true)
+            .getBoolean(KEY_ENABLED, false)
     }
 
+    fun isContentEnabled(context: Context): Boolean =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getBoolean(KEY_CONTENT, false)
+
+    @Synchronized
+    fun setContentEnabled(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().putBoolean(KEY_CONTENT, enabled).apply()
+        clear()
+    }
+
+    @Synchronized
     fun setEnabled(context: Context, enabled: Boolean) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putBoolean(KEY_ENABLED, enabled)
             .apply()
         if (!enabled) {
-            latest = null
+            setContentEnabled(context, false)
         }
     }
 
-    fun publish(
+    @Synchronized
+    internal fun publish(
         packageName: String,
         appName: String,
         title: String,
         text: String,
         nowMs: Long = System.currentTimeMillis(),
+        includeContent: Boolean = false,
     ): CarNotificationBanner {
         val banner = CarNotificationBanner(
             id = idCounter.getAndIncrement(),
             packageName = packageName,
             appName = appName.take(24),
-            title = title.take(48),
-            text = text.take(96),
+            title = if (includeContent) title.take(48) else "",
+            text = if (includeContent) text.take(96) else "",
             postedAtMs = nowMs,
         )
         latest = banner
         return banner
     }
 
+    @Synchronized
     fun currentActive(nowMs: Long = System.currentTimeMillis()): CarNotificationBanner? {
         val item = latest ?: return null
-        if (nowMs - item.postedAtMs > BANNER_TTL_MS) {
-            latest = null
-            return null
-        }
-        return item
+        return item.takeIf { nowMs - it.postedAtMs in 0L..BANNER_TTL_MS }.also { latest = it }
     }
 
+    @Synchronized
     fun clear() {
         latest = null
     }
@@ -96,10 +109,16 @@ object CarNotificationStore {
 }
 
 class CarNotificationListenerService : NotificationListenerService() {
+    override fun onListenerDisconnected() {
+        CarNotificationStore.clear()
+        super.onListenerDisconnected()
+    }
+
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
-        if (sbn == null) return
+        if (sbn == null || !ProjectionState.running || ProjectionState.displayId == null) return
         if (!CarNotificationStore.isEnabled(applicationContext)) return
         val notification = sbn.notification ?: return
+        if (notification.visibility == Notification.VISIBILITY_SECRET) return
         val extras = notification.extras
         val title = extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
         val text = (
@@ -124,13 +143,9 @@ class CarNotificationListenerService : NotificationListenerService() {
         CarNotificationStore.publish(
             packageName = sbn.packageName,
             appName = appName,
-            title = title.ifBlank { appName },
+            title = title,
             text = text,
+            includeContent = CarNotificationStore.isContentEnabled(applicationContext),
         )
-        Log.d(TAG, "Forwarded notification banner from $appName")
-    }
-
-    companion object {
-        private const val TAG = "CarNotificationListener"
     }
 }

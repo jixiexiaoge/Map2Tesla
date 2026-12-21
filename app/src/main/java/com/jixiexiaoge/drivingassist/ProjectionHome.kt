@@ -3,13 +3,18 @@ package com.jixiexiaoge.drivingassist
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.NotificationManager
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
+import android.content.BroadcastReceiver
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.hardware.usb.UsbManager
 import android.net.ConnectivityManager
@@ -44,6 +49,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -65,8 +72,11 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -91,6 +101,9 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.jixiexiaoge.drivingassist.ui.theme.MinimalAccent
 import com.jixiexiaoge.drivingassist.ui.theme.MinimalCanvas
 import com.jixiexiaoge.drivingassist.ui.theme.MinimalCard
@@ -105,6 +118,8 @@ import com.navipilot.amap2tesla.ConnectionMode
 import com.navipilot.amap2tesla.MapProjectionTarget
 import com.navipilot.amap2tesla.projection.BluetoothAutoStartConfig
 import com.navipilot.amap2tesla.projection.BluetoothAutoStartPrefs
+import com.navipilot.amap2tesla.projection.CarNotificationListenerService
+import com.navipilot.amap2tesla.projection.CarNotificationStore
 import com.navipilot.amap2tesla.projection.PairedBluetoothDevice
 import com.navipilot.amap2tesla.projection.QuietSpeakerPrefs
 import com.jixiexiaoge.drivingassist.pilot.PilotPage
@@ -139,6 +154,7 @@ private data class SetupCheck(
     val actionText: String? = null,
     val action: (() -> Unit)? = null,
     val required: Boolean = true,
+    val needsActivation: Boolean = false,
 )
 
 private data class ProjectionAppChoice(
@@ -149,10 +165,15 @@ private data class ProjectionAppChoice(
     val target: MapProjectionTarget? = null,
     val customSlotIndex: Int? = null,
     val activityClassName: String? = null,
+    val dpi: Int = DEFAULT_SLOT_DPI,
 )
 
+private val LocalLaunchableApps = compositionLocalOf<List<ProjectionAppChoice>?> { null }
+
 @Composable
-fun ProjectionHome() {
+fun ProjectionHome() = CompositionLocalProvider(
+    LocalLaunchableApps provides rememberLaunchableProjectionApps(LocalContext.current),
+) {
     val context = LocalContext.current
     var currentPage by remember {
         mutableStateOf(
@@ -247,7 +268,7 @@ fun ProjectionHome() {
                 AppPage.SETUP -> SetupPage(
                     checks = setupChecks,
                     setupReady = setupReady,
-                    daemonReady = daemonReady,
+                    daemonDetail = daemonDetail,
                     activatorState = activatorState,
                     onContinue = {
                         autoStartProjection = true
@@ -347,6 +368,7 @@ private fun rememberSetupChecks(
     activatorState: AdbWirelessActivator.ActivationState,
 ): List<SetupCheck> {
     val context = LocalContext.current
+    val launchableApps = LocalLaunchableApps.current
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { }
@@ -357,15 +379,6 @@ private fun rememberSetupChecks(
     val networkReady = refreshTick.let {
         connectionMode == ConnectionMode.TESLA || isNetworkReady(context)
     }
-    val projectionAppsReady = context.packageManager.queryIntentActivities(
-        Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),
-        0,
-    ).any { it.activityInfo.packageName != context.packageName }
-    val activating = activatorState.phase in setOf(
-        AdbWirelessActivator.Phase.DISCOVERING,
-        AdbWirelessActivator.Phase.PAIRING,
-        AdbWirelessActivator.Phase.CONNECTING,
-    )
 
     return listOf(
         SetupCheck(
@@ -378,7 +391,7 @@ private fun rememberSetupChecks(
             },
         ),
         SetupCheck(
-            title = tr("通知权限", "Notifications"),
+            title = tr("前台服务通知权限", "Service notifications"),
             ready = notificationReady,
             detail = if (notificationReady) {
                 tr("前台投屏服务通知可正常显示", "Foreground service notifications enabled")
@@ -401,11 +414,11 @@ private fun rememberSetupChecks(
         ),
         SetupCheck(
             title = tr("投屏应用", "Apps to Cast"),
-            ready = projectionAppsReady,
-            detail = if (projectionAppsReady) {
-                tr("可在投屏页的六个位置选择应用，无需预装车机地图", "Pick up to 6 apps on the Cast tab")
-            } else {
-                tr("请先安装至少一个可启动的应用", "Install at least one launchable app")
+            ready = !launchableApps.isNullOrEmpty(),
+            detail = when {
+                launchableApps == null -> tr("正在检查应用…", "Checking apps…")
+                launchableApps.isEmpty() -> tr("请先安装至少一个可启动的应用", "Install at least one launchable app")
+                else -> tr("可在投屏页的六个位置选择应用，无需预装车机地图", "Pick up to 6 apps on the Cast tab")
             },
         ),
         SetupCheck(
@@ -417,16 +430,7 @@ private fun rememberSetupChecks(
                     activatorState.message.ifBlank { tr("正在通过无线调试激活内置服务…", "Activating via Wireless Debugging…") }
                 else -> tr("无需第三方工具，使用本机内置无线调试一键激活", "One-tap activation via built-in Wireless Debugging")
             },
-            actionText = when {
-                daemonReady -> null
-                activating -> tr("激活中…", "Activating…")
-                else -> tr("一键激活", "Activate")
-            },
-            action = if (!daemonReady && !activating) {
-                { AdbWirelessActivator.activate(context) }
-            } else {
-                null
-            },
+            needsActivation = !daemonReady,
         ),
         run {
             val ignoringBattery = runCatching {
@@ -470,7 +474,7 @@ private fun rememberSetupChecks(
 private fun SetupPage(
     checks: List<SetupCheck>,
     setupReady: Boolean,
-    daemonReady: Boolean,
+    daemonDetail: String,
     activatorState: AdbWirelessActivator.ActivationState,
     onContinue: () -> Unit,
 ) {
@@ -480,7 +484,8 @@ private fun SetupPage(
     PageLayout(
         title = tr("准备", "Setup"),
     ) {
-        val missingCount = checks.count { it.required && !it.ready }
+        val (ready, pending) = checks.partition { it.ready }
+        val missingCount = pending.count { it.required }
         HeroCard(
             eyebrow = if (setupReady) "READY" else "SETUP",
             title = if (setupReady) {
@@ -488,36 +493,14 @@ private fun SetupPage(
             } else {
                 tr("还差 $missingCount 项配置", "$missingCount item(s) remaining")
             },
-            body = if (setupReady) {
-                tr("可以开始投屏（高清特斯拉比例 1168×912）", "Ready for Tesla widescreen casting (1168×912)")
-            } else {
-                tr("完成以下检查后解锁全部功能", "Complete the required checks below")
-            },
+            body = tr("已就绪 ${ready.size}/${checks.size}", "Ready ${ready.size}/${checks.size}") +
+                ready.joinToString(" · ", prefix = "\n") { it.title },
         )
-        UsageNoticeCard()
-        if (!daemonReady) {
-            AdbActivationCard(
-                activatorState = activatorState,
-                onActivate = { AdbWirelessActivator.activate(context) },
-                onOpenWirelessDebugging = { AdbWirelessActivator.openWirelessDebuggingSettings(context) },
-                onSubmitPairingCode = { code -> AdbWirelessActivator.pairAndActivate(context, code) },
-                onShowGuide = { showPrivilegeGuide = true },
-            )
+        pending.forEach { check ->
+            androidx.compose.runtime.key(check.title) {
+                PendingSetupCard(check, activatorState) { showPrivilegeGuide = true }
+            }
         }
-        checks.forEach { check ->
-            SetupStatusCard(check)
-        }
-        checks.filterNot { it.ready }.takeIf { it.isNotEmpty() }?.let { missingChecks ->
-            GuidanceCard(
-                missingChecks = missingChecks,
-                onShowPrivilegeGuide = if (!daemonReady) {
-                    { showPrivilegeGuide = true }
-                } else {
-                    null
-                },
-            )
-        }
-        LanguageSettingCard()
         Button(
             enabled = setupReady,
             onClick = onContinue,
@@ -525,6 +508,9 @@ private fun SetupPage(
         ) {
             Text(tr("一键投屏", "Start Casting"))
         }
+        SetupDiagnosticsCard(checks, activatorState.phase, daemonDetail)
+        UsageNoticeCard()
+        LanguageSettingCard()
     }
     if (showPrivilegeGuide) {
         PrivilegeSetupDialog(
@@ -537,6 +523,72 @@ private fun SetupPage(
                 AdbWirelessActivator.activate(context)
             },
         )
+    }
+}
+
+@Composable
+private fun PendingSetupCard(
+    check: SetupCheck,
+    activatorState: AdbWirelessActivator.ActivationState,
+    onShowGuide: () -> Unit,
+) {
+    val context = LocalContext.current
+    var expanded by remember { mutableStateOf(check.required) }
+    GlassCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            StatusDot(false)
+            Text(
+                check.title + if (check.required) "" else tr("（可选）", " (optional)"),
+                modifier = Modifier.weight(1f).padding(start = 8.dp),
+                color = MinimalInk,
+                fontWeight = FontWeight.SemiBold,
+            )
+            TextButton(onClick = { expanded = !expanded }) {
+                Text(if (expanded) tr("收起", "Collapse") else tr("展开解决", "Resolve"))
+            }
+        }
+        if (expanded && !check.needsActivation) {
+            Text(check.detail, style = MaterialTheme.typography.bodySmall, color = MinimalSecondaryInk)
+            check.action?.let { action ->
+                TextButton(onClick = action) { Text(check.actionText ?: tr("处理", "Fix")) }
+            }
+        }
+    }
+    if (expanded && check.needsActivation) {
+        AdbActivationCard(
+            activatorState = activatorState,
+            onActivate = { AdbWirelessActivator.activate(context) },
+            onOpenWirelessDebugging = { AdbWirelessActivator.openWirelessDebuggingSettings(context) },
+            onSubmitPairingCode = { code -> AdbWirelessActivator.pairAndActivate(context, code) },
+            onShowGuide = onShowGuide,
+        )
+    }
+}
+
+@Composable
+private fun SetupDiagnosticsCard(
+    checks: List<SetupCheck>,
+    phase: AdbWirelessActivator.Phase,
+    daemonDetail: String,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    GlassCard {
+        TextButton(onClick = { expanded = !expanded }) {
+            Text(if (expanded) tr("收起诊断", "Hide diagnostics") else tr("查看诊断", "Show diagnostics"))
+        }
+        if (expanded) {
+            checks.forEach { check ->
+                Text(
+                    "${if (check.ready) "✓" else "!"} ${check.title} · ${check.detail}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (check.ready) MinimalSecondaryInk else MinimalWarning,
+                )
+            }
+            Text("ADB · $phase", color = MinimalInk)
+            if (checks.any { it.needsActivation }) {
+                Text(daemonDetail, style = MaterialTheme.typography.bodySmall, color = MinimalSecondaryInk)
+            }
+        }
     }
 }
 
@@ -632,71 +684,6 @@ private fun AdbActivationCard(
 }
 
 @Composable
-private fun SetupStatusCard(check: SetupCheck) {
-    GlassCard {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            StatusDot(check.ready)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    check.title,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MinimalInk,
-                    style = MaterialTheme.typography.titleSmall,
-                )
-                Text(check.detail, style = MaterialTheme.typography.bodySmall, color = MinimalSecondaryInk)
-            }
-            if (check.action != null) {
-                TextButton(
-                    onClick = check.action,
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                ) {
-                    Text(check.actionText ?: tr("处理", "Fix"), style = MaterialTheme.typography.labelMedium)
-                }
-            } else {
-                Text(
-                    if (check.ready) tr("已就绪", "Ready") else tr("待配置", "Pending"),
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(
-                            if (check.ready) MinimalSuccess.copy(alpha = 0.12f)
-                            else MinimalWarning.copy(alpha = 0.12f),
-                        )
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                    color = if (check.ready) MinimalSuccess else MinimalWarning,
-                    style = MaterialTheme.typography.labelSmall,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun GuidanceCard(
-    missingChecks: List<SetupCheck>,
-    onShowPrivilegeGuide: (() -> Unit)?,
-) {
-    GlassCard {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("下一步", color = MinimalInk, fontWeight = FontWeight.Bold)
-            Text(
-                "优先完成「${missingChecks.first().title}」，全部完成后将自动解锁投屏。",
-                color = MinimalAccent,
-                style = MaterialTheme.typography.bodySmall,
-            )
-            onShowPrivilegeGuide?.let { showGuide ->
-                TextButton(onClick = showGuide) {
-                    Text("查看内置无线调试配置步骤")
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun PrivilegeSetupDialog(
     onDismiss: () -> Unit,
     onOpenWirelessDebugging: () -> Unit,
@@ -759,7 +746,8 @@ internal fun ProjectionPage(
     val scope = rememberCoroutineScope()
     var preparing by remember { mutableStateOf(false) }
     var startJob by remember { mutableStateOf<Job?>(null) }
-    val projectionApps = rememberProjectionApps(context, refreshTick)
+    val launchableApps = LocalLaunchableApps.current.orEmpty()
+    val projectionApps = rememberProjectionApps(context, launchableApps)
     var selectedApp by remember { mutableStateOf(projectionApps.firstOrNull { it.installed } ?: projectionApps.first()) }
     var mode by remember { mutableStateOf(ConnectionMode.load(context)) }
     var pendingSwitchApp by remember { mutableStateOf<ProjectionAppChoice?>(null) }
@@ -850,16 +838,22 @@ internal fun ProjectionPage(
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(tr("投屏应用", "Apps"), color = MinimalInk, fontWeight = FontWeight.Bold)
                 Text(
-                    tr("六个位置均可自定义，点击已选应用可更换或清除。", "6 customizable slots. Tap the selected app to change or clear."),
+                    if (running || preparing) {
+                        tr("停止投屏后可编辑应用和 DPI。", "Stop casting to edit apps and DPI.")
+                    } else {
+                        tr("点应用选择投屏，点编辑更换应用或调整 DPI。", "Tap an app to select it. Edit to change apps or DPI.")
+                    },
                     color = MinimalSecondaryInk,
                     style = MaterialTheme.typography.bodySmall,
                 )
                 AppGrid(
                     apps = projectionApps,
                     selectedApp = selectedApp,
-                    running = running || preparing,
+                    canEdit = !running && !preparing,
+                    onEdit = { editingCustomSlot = it },
                     onSelect = { app ->
-                        if (app.customSlotIndex != null && !running && (!app.installed || app.packageName == selectedApp.packageName)) {
+                        if (preparing) return@AppGrid
+                        if (!app.installed && !running) {
                             editingCustomSlot = app.customSlotIndex
                         } else if (!app.installed) {
                             Toast.makeText(
@@ -929,6 +923,7 @@ internal fun ProjectionPage(
         }
         QuietSpeakerCard()
         BluetoothAutoStartCard()
+        CarNotificationCard()
         LanguageSettingCard()
         GitHubUpdateCard()
         CarPlayHintCard()
@@ -971,20 +966,21 @@ internal fun ProjectionPage(
         )
     }
 
+    LaunchedEffect(running, preparing) {
+        if (running || preparing) editingCustomSlot = null
+    }
     editingCustomSlot?.let { slotIndex ->
         AppPickerDialog(
             slotIndex = slotIndex,
-            apps = rememberLaunchableProjectionApps(context, refreshTick),
-            onSelect = { app ->
+            current = projectionApps[slotIndex],
+            apps = launchableApps,
+            onSave = { app ->
                 saveCustomProjectionApp(context, slotIndex, app)
                 selectedApp = app.copy(customSlotIndex = slotIndex)
                 editingCustomSlot = null
             },
             onClear = {
                 clearCustomProjectionApp(context, slotIndex)
-                if (selectedApp.customSlotIndex == slotIndex) {
-                    selectedApp = projectionApps.first()
-                }
                 editingCustomSlot = null
             },
             onDismiss = { editingCustomSlot = null },
@@ -1208,7 +1204,8 @@ private fun GitHubUpdateCard() {
 private fun AppGrid(
     apps: List<ProjectionAppChoice>,
     selectedApp: ProjectionAppChoice,
-    running: Boolean,
+    canEdit: Boolean,
+    onEdit: (Int) -> Unit,
     onSelect: (ProjectionAppChoice) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1218,17 +1215,13 @@ private fun AppGrid(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 rowApps.forEach { app ->
-                    val selected = app.packageName == selectedApp.packageName
+                    val selected = app.installed && app.packageName == selectedApp.packageName
                     Card(
                         modifier = Modifier
                             .weight(1f)
                             .border(
                                 width = if (selected) 1.5.dp else 1.dp,
-                                color = when {
-                                    selected -> MinimalAccent
-                                    app.installed -> MinimalCardBorder
-                                    else -> MinimalCardBorder
-                                },
+                                color = if (selected) MinimalAccent else MinimalCardBorder,
                                 shape = RoundedCornerShape(14.dp),
                             )
                             .clickable { onSelect(app) },
@@ -1251,13 +1244,7 @@ private fun AppGrid(
                         ) {
                             ProjectionAppIcon(app)
                             Spacer(Modifier.size(4.dp))
-                            Text(
-                                app.displayName,
-                                color = if (app.installed) MinimalInk else MinimalSecondaryInk,
-                                style = MaterialTheme.typography.bodySmall,
-                                textAlign = TextAlign.Center,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                            )
+                            AppSlotDetails(app, selected, canEdit, onEdit)
                         }
                     }
                 }
@@ -1270,13 +1257,41 @@ private fun AppGrid(
 }
 
 @Composable
+private fun AppSlotDetails(
+    app: ProjectionAppChoice,
+    selected: Boolean,
+    canEdit: Boolean,
+    onEdit: (Int) -> Unit,
+) {
+    Text(
+        app.displayName,
+        color = if (app.installed) MinimalInk else MinimalSecondaryInk,
+        style = MaterialTheme.typography.bodySmall,
+        textAlign = TextAlign.Center,
+        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+    )
+    val style = MaterialTheme.typography.labelSmall
+    if (app.installed) {
+        Text("${app.dpi} DPI", style = style, color = MinimalAccent)
+    } else if (app.badge == "!") {
+        Text(tr("未安装", "Not installed"), style = style, color = MinimalWarning)
+    }
+    if (canEdit && app.customSlotIndex != null) {
+        TextButton(onClick = { onEdit(app.customSlotIndex) }) {
+            Text(tr("编辑", "Edit"))
+        }
+    }
+}
+
+@Composable
 private fun ProjectionAppIcon(app: ProjectionAppChoice) {
     val context = LocalContext.current
-    val icon = remember(app.packageName, app.installed) {
-        if (!app.installed) {
-            null
-        } else {
-            runCatching { context.packageManager.getApplicationIcon(app.packageName) }.getOrNull()
+    val icon by produceState<android.graphics.drawable.Drawable?>(null, app.packageName, app.installed) {
+        value = null
+        if (app.installed) {
+            value = withContext(Dispatchers.IO) {
+                runCatching { context.packageManager.getApplicationIcon(app.packageName) }.getOrNull()
+            }
         }
     }
 
@@ -1306,105 +1321,132 @@ private fun ProjectionAppIcon(app: ProjectionAppChoice) {
 @Composable
 private fun AppPickerDialog(
     slotIndex: Int,
+    current: ProjectionAppChoice,
     apps: List<ProjectionAppChoice>,
-    onSelect: (ProjectionAppChoice) -> Unit,
+    onSave: (ProjectionAppChoice) -> Unit,
     onClear: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val context = LocalContext.current
-    val slotPrefs = remember(context) {
-        context.getSharedPreferences(PREF_CUSTOM_PROJECTION_APPS, Context.MODE_PRIVATE)
-    }
-    var selectedDpi by remember(slotIndex) {
-        mutableIntStateOf(slotPrefs.getInt("slot_${slotIndex}_dpi", 240).takeIf { it in setOf(180, 240, 300) } ?: 240)
-    }
+    var selectedDpi by remember(slotIndex) { mutableIntStateOf(current.dpi) }
+    var selectedPackage by remember(slotIndex) { mutableStateOf(current.packageName) }
+    val selected = apps.firstOrNull { it.packageName == selectedPackage }
+    var clearing by remember(slotIndex) { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(tr("设置自定义 App ${slotIndex + 1}", "Custom App Slot ${slotIndex + 1}")) },
         text = {
             Column(
-                modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                modifier = Modifier.heightIn(max = 420.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        tr("画面缩放 DPI", "Display DPI"),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MinimalSecondaryInk,
-                        modifier = Modifier.weight(1f),
-                    )
-                    listOf(
-                        180 to tr("小字180", "180"),
-                        240 to tr("标准240", "240"),
-                        300 to tr("大字300", "300"),
-                    ).forEach { (dpi, label) ->
-                        val active = selectedDpi == dpi
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(if (active) MinimalAccent else MinimalContainer)
-                                .clickable {
-                                    selectedDpi = dpi
-                                    slotPrefs.edit().putInt("slot_${slotIndex}_dpi", dpi).apply()
-                                }
-                                .padding(horizontal = 8.dp, vertical = 4.dp),
-                        ) {
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (active) Color.White else MinimalInk,
-                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                            )
-                        }
-                    }
+                if (clearing) {
+                    Text(tr("保存后将清空此位置，DPI 重置为 240。", "Save to clear this slot and reset DPI to 240."))
+                    return@Column
                 }
-                if (apps.isEmpty()) {
-                    Text(tr("没有找到可选择的应用。", "No launchable apps found."), color = Color(0xFF64748B))
-                } else {
-                    apps.forEach { app ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .clickable { onSelect(app) }
-                                .background(Color(0x0F0EA5E9))
-                                .padding(12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(Color(0xFF0EA5E9)),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(app.badge, color = Color.White, fontWeight = FontWeight.Black)
-                            }
-                            Column {
-                                Text(app.displayName, fontWeight = FontWeight.Bold)
-                                Text(app.packageName, style = MaterialTheme.typography.bodySmall, color = Color(0xFF64748B))
-                            }
-                        }
-                    }
-                }
+                Text(selected?.displayName ?: tr("请选择应用", "Select an app"), fontWeight = FontWeight.Bold)
+                SlotDpiSelector(selectedDpi) { selectedDpi = it }
+                LaunchableAppList(apps, selectedPackage) { selectedPackage = it }
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(tr("取消", "Cancel"))
+            TextButton(
+                enabled = clearing || selected != null,
+                onClick = {
+                    if (clearing) onClear() else selected?.let { onSave(it.copy(dpi = selectedDpi)) }
+                },
+            ) {
+                Text(tr("确认保存", "Save"))
             }
         },
         dismissButton = {
-            TextButton(onClick = onClear) {
-                Text(tr("清空", "Clear"))
+            Row {
+                TextButton(onClick = { clearing = !clearing }) {
+                    Text(if (clearing) tr("撤销", "Undo") else tr("清空", "Clear"))
+                }
+                TextButton(onClick = onDismiss) {
+                    Text(tr("取消", "Cancel"))
+                }
             }
         },
     )
+}
+
+@Composable
+private fun SlotDpiSelector(selectedDpi: Int, onSelect: (Int) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            tr("画面缩放 DPI", "Display DPI"),
+            style = MaterialTheme.typography.labelMedium,
+            color = MinimalSecondaryInk,
+            modifier = Modifier.weight(1f),
+        )
+        listOf(
+            180 to tr("小字180", "180"),
+            DEFAULT_SLOT_DPI to tr("标准240", "240"),
+            300 to tr("大字300", "300"),
+        ).forEach { (dpi, label) ->
+            val active = selectedDpi == dpi
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(if (active) MinimalAccent else MinimalContainer)
+                    .clickable { onSelect(dpi) }
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (active) Color.White else MinimalInk,
+                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LaunchableAppList(
+    apps: List<ProjectionAppChoice>,
+    selectedPackage: String,
+    onSelect: (String) -> Unit,
+) {
+    if (apps.isEmpty()) {
+        Text(tr("没有找到可选择的应用。", "No launchable apps found."), color = Color(0xFF64748B))
+        return
+    }
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        items(apps, key = { it.packageName }) { app ->
+            val active = selectedPackage == app.packageName
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable { onSelect(app.packageName) }
+                    .background(if (active) MinimalAccent.copy(alpha = 0.18f) else Color(0x0F0EA5E9))
+                    .padding(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0xFF0EA5E9)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(if (active) "✓" else app.badge, color = Color.White, fontWeight = FontWeight.Black)
+                }
+                Column {
+                    Text(app.displayName, fontWeight = FontWeight.Bold)
+                    Text(app.packageName, style = MaterialTheme.typography.bodySmall, color = Color(0xFF64748B))
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -1603,41 +1645,6 @@ private fun BluetoothAutoStartCard() {
         }
     }
 
-    val notifContext = LocalContext.current
-    var notifBannerEnabled by remember {
-        mutableStateOf(com.navipilot.amap2tesla.projection.CarNotificationStore.isEnabled(notifContext))
-    }
-    GlassCard {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    tr("车机顶部通知横幅", "Car Top Notification Banner"),
-                    color = MinimalInk,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    tr(
-                        "手机来微信/短信时在特斯拉顶部弹出 6 秒横幅",
-                        "Show phone notifications on Tesla browser top bar for 6s",
-                    ),
-                    color = MinimalSecondaryInk,
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-            Switch(
-                checked = notifBannerEnabled,
-                onCheckedChange = { checked ->
-                    notifBannerEnabled = checked
-                    com.navipilot.amap2tesla.projection.CarNotificationStore.setEnabled(notifContext, checked)
-                },
-            )
-        }
-    }
-
     if (showPicker) {
         AlertDialog(
             onDismissRequest = { showPicker = false },
@@ -1703,6 +1710,100 @@ private fun BluetoothAutoStartCard() {
                 }
             },
         )
+    }
+}
+
+@Composable
+private fun rememberNotificationAccess(context: Context): Boolean {
+    var authorized by remember { mutableStateOf(false) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                authorized = runCatching {
+                    val listener = ComponentName(context, CarNotificationListenerService::class.java)
+                    context.getSystemService(NotificationManager::class.java)
+                        ?.isNotificationListenerAccessGranted(listener) == true
+                }.getOrDefault(false)
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    return authorized
+}
+
+@Composable
+private fun CarNotificationCard() {
+    val context = LocalContext.current
+    var enabled by remember { mutableStateOf(CarNotificationStore.isEnabled(context)) }
+    var contentEnabled by remember { mutableStateOf(CarNotificationStore.isContentEnabled(context)) }
+    val authorized = rememberNotificationAccess(context)
+    GlassCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                tr("车机顶部通知横幅", "Car notification banners"),
+                modifier = Modifier.weight(1f),
+                color = MinimalInk,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Switch(
+                checked = enabled,
+                enabled = authorized || enabled,
+                onCheckedChange = { checked ->
+                    CarNotificationStore.setEnabled(context, checked)
+                    enabled = checked
+                    contentEnabled = CarNotificationStore.isContentEnabled(context)
+                },
+            )
+        }
+        NotificationAccessSettings(authorized)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(tr("显示通知标题和正文", "Show title and message"), modifier = Modifier.weight(1f), color = MinimalInk)
+            Switch(
+                checked = contentEnabled,
+                enabled = (authorized && enabled) || contentEnabled,
+                onCheckedChange = { checked ->
+                    CarNotificationStore.setContentEnabled(context, checked)
+                    contentEnabled = checked
+                },
+            )
+        }
+        Text(
+            tr(
+                "正文关闭时仅显示应用名。关闭横幅不会撤销系统通知使用权。",
+                "With content off, only the app name is shown. Turning off banners does not revoke system access.",
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = MinimalSecondaryInk,
+        )
+    }
+}
+
+@Composable
+private fun NotificationAccessSettings(authorized: Boolean) {
+    val context = LocalContext.current
+    val settingsError = tr("请在系统设置中搜索“通知使用权”", "Search system settings for Notification access")
+    Text(
+        tr(
+            "默认关闭。需在系统设置中授予通知使用权，允许本应用读取手机通知。开启后，同一热点或局域网内的其他设备也可能看到通知，请仅在可信网络使用。",
+            "Off by default. Notification access lets this app read phone notifications. " +
+                "Other devices on the same hotspot or LAN may see banners. Use only on trusted networks.",
+        ),
+        style = MaterialTheme.typography.bodySmall,
+        color = MinimalSecondaryInk,
+    )
+    Text(
+        if (authorized) tr("通知使用权：已授权", "Notification access: granted")
+        else tr("通知使用权：未授权，无法转发", "Notification access: not granted; forwarding inactive"),
+        color = if (authorized) MinimalSuccess else MinimalWarning,
+        style = MaterialTheme.typography.bodySmall,
+    )
+    TextButton(onClick = {
+        runCatching { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+            .onFailure { Toast.makeText(context, settingsError, Toast.LENGTH_LONG).show() }
+    }) {
+        Text(tr("打开系统通知使用权设置", "Manage notification access"))
     }
 }
 
@@ -2260,81 +2361,86 @@ private fun isNetworkReady(context: Context): Boolean {
         capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
 }
 
-private fun isPackageInstalled(context: Context, packageName: String): Boolean {
-    return runCatching {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            context.packageManager.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(0))
-        } else {
-            @Suppress("DEPRECATION")
-            context.packageManager.getPackageInfo(packageName, 0)
-        }
-    }.isSuccess
-}
-
-private fun rememberProjectionApps(context: Context, refreshTick: Int): List<ProjectionAppChoice> {
-    return refreshTick.let {
+@Composable
+private fun rememberProjectionApps(context: Context, apps: List<ProjectionAppChoice>): List<ProjectionAppChoice> {
+    val prefs = remember(context) { context.getSharedPreferences(PREF_CUSTOM_PROJECTION_APPS, Context.MODE_PRIVATE) }
+    var revision by remember { mutableIntStateOf(0) }
+    DisposableEffect(prefs) {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> revision++ }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+    val slotLabel = tr("自定义", "Slot")
+    return remember(apps, revision, slotLabel) {
         (0 until CUSTOM_PROJECTION_APP_SLOTS).map { slotIndex ->
-            loadCustomProjectionApp(context, slotIndex) ?: ProjectionAppChoice(
-                displayName = "自定义 ${slotIndex + 1}",
-                packageName = "custom.placeholder.$slotIndex",
-                installed = false,
-                badge = "+",
-                customSlotIndex = slotIndex,
-            )
+            val pkg = prefs.getString(customAppPackageKey(slotIndex), null)?.takeIf { it.isNotBlank() }
+            val dpi = prefs.getInt(customAppDpiKey(slotIndex), DEFAULT_SLOT_DPI)
+                .takeIf { it in MIN_SLOT_DPI..MAX_SLOT_DPI } ?: DEFAULT_SLOT_DPI
+            apps.firstOrNull { it.packageName == pkg }?.copy(customSlotIndex = slotIndex, dpi = dpi)
+                ?: ProjectionAppChoice(
+                    displayName = if (pkg == null) {
+                        "$slotLabel ${slotIndex + 1}"
+                    } else {
+                        prefs.getString(customAppLabelKey(slotIndex), null) ?: pkg
+                    },
+                    packageName = pkg ?: "custom.placeholder.$slotIndex",
+                    installed = false,
+                    badge = if (pkg == null) "+" else "!",
+                    customSlotIndex = slotIndex,
+                    dpi = if (pkg == null) DEFAULT_SLOT_DPI else dpi,
+                )
         }
     }
 }
 
-private fun rememberLaunchableProjectionApps(context: Context, refreshTick: Int): List<ProjectionAppChoice> {
+@Composable
+private fun rememberLaunchableProjectionApps(context: Context): List<ProjectionAppChoice>? {
+    var revision by remember { mutableIntStateOf(0) }
+    DisposableEffect(context) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                if (intent.action == Intent.ACTION_PACKAGE_REMOVED &&
+                    intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)
+                ) return
+                revision++
+            }
+        }
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_PACKAGE_ADDED)
+            addAction(Intent.ACTION_PACKAGE_REMOVED)
+            addAction(Intent.ACTION_PACKAGE_CHANGED)
+            addAction(Intent.ACTION_PACKAGE_REPLACED)
+            addDataScheme("package")
+        }
+        ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        onDispose { context.unregisterReceiver(receiver) }
+    }
+    val apps by produceState<List<ProjectionAppChoice>?>(null, context, revision) {
+        value = withContext(Dispatchers.IO) { loadLaunchableApps(context) }
+    }
+    return apps
+}
+
+private fun loadLaunchableApps(context: Context): List<ProjectionAppChoice> {
     val packageManager = context.packageManager
     val launchIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-    return refreshTick.let {
-        packageManager.queryIntentActivities(launchIntent, 0)
-            .asSequence()
-            .map { it.activityInfo.applicationInfo }
-            .filter { it.packageName != context.packageName }
-            .distinctBy { it.packageName }
-            .sortedBy { it.loadLabel(packageManager).toString() }
-            .map { appInfo ->
-                val label = appInfo.loadLabel(packageManager).toString()
-                ProjectionAppChoice(
-                    displayName = label.takeIf { it.isNotBlank() } ?: appInfo.packageName,
-                    packageName = appInfo.packageName,
-                    installed = true,
-                    badge = label.take(1).ifBlank { "A" },
-                    target = MapProjectionTarget.entries.firstOrNull { it.packageName == appInfo.packageName },
-                )
-            }
-            .toList()
-    }
-}
-
-private fun loadCustomProjectionApp(context: Context, slotIndex: Int): ProjectionAppChoice? {
-    val prefs = context.getSharedPreferences(PREF_CUSTOM_PROJECTION_APPS, Context.MODE_PRIVATE)
-    val packageName = prefs.getString(customAppPackageKey(slotIndex), null)?.takeIf { it.isNotBlank() }
-        ?: return null
-    val packageManager = context.packageManager
-    if (!isPackageInstalled(context, packageName)) {
-        return ProjectionAppChoice(
-            displayName = prefs.getString(customAppLabelKey(slotIndex), null) ?: "自定义 ${slotIndex + 1}",
-            packageName = packageName,
-            installed = false,
-            badge = "!",
-            customSlotIndex = slotIndex,
-            target = MapProjectionTarget.entries.firstOrNull { it.packageName == packageName },
-        )
-    }
-    val label = runCatching {
-        packageManager.getApplicationInfo(packageName, 0).loadLabel(packageManager).toString()
-    }.getOrDefault(prefs.getString(customAppLabelKey(slotIndex), null) ?: packageName)
-    return ProjectionAppChoice(
-        displayName = label,
-        packageName = packageName,
-        installed = true,
-        badge = label.take(1).ifBlank { "A" },
-        customSlotIndex = slotIndex,
-        target = MapProjectionTarget.entries.firstOrNull { it.packageName == packageName },
-    )
+    return packageManager.queryIntentActivities(launchIntent, 0)
+        .asSequence()
+        .map { it.activityInfo.applicationInfo }
+        .filter { it.packageName != context.packageName }
+        .distinctBy { it.packageName }
+        .map { appInfo ->
+            val label = runCatching { appInfo.loadLabel(packageManager).toString() }.getOrDefault(appInfo.packageName)
+            ProjectionAppChoice(
+                displayName = label.takeIf { it.isNotBlank() } ?: appInfo.packageName,
+                packageName = appInfo.packageName,
+                installed = true,
+                badge = label.take(1).ifBlank { "A" },
+                target = MapProjectionTarget.entries.firstOrNull { it.packageName == appInfo.packageName },
+            )
+        }
+        .sortedBy { it.displayName }
+        .toList()
 }
 
 private fun saveCustomProjectionApp(context: Context, slotIndex: Int, app: ProjectionAppChoice) {
@@ -2344,10 +2450,12 @@ private fun saveCustomProjectionApp(context: Context, slotIndex: Int, app: Proje
             if (index != slotIndex && prefs.getString(customAppPackageKey(index), null) == app.packageName) {
                 remove(customAppPackageKey(index))
                 remove(customAppLabelKey(index))
+                remove(customAppDpiKey(index))
             }
         }
         putString(customAppPackageKey(slotIndex), app.packageName)
         putString(customAppLabelKey(slotIndex), app.displayName)
+        putInt(customAppDpiKey(slotIndex), app.dpi)
         apply()
     }
 }
@@ -2357,12 +2465,15 @@ private fun clearCustomProjectionApp(context: Context, slotIndex: Int) {
         .edit()
         .remove(customAppPackageKey(slotIndex))
         .remove(customAppLabelKey(slotIndex))
+        .remove(customAppDpiKey(slotIndex))
         .apply()
 }
 
 private fun customAppPackageKey(slotIndex: Int): String = "slot_${slotIndex}_package"
 
 private fun customAppLabelKey(slotIndex: Int): String = "slot_${slotIndex}_label"
+
+private fun customAppDpiKey(slotIndex: Int): String = "slot_${slotIndex}_dpi"
 
 private suspend fun awaitProjectionNetwork(context: Context, mode: ConnectionMode): Boolean {
     if (mode != ConnectionMode.TESLA || TeslaVirtualIpService.isReady()) return false
@@ -2388,6 +2499,9 @@ private fun Throwable.rootMessage(): String {
 }
 
 private const val CUSTOM_PROJECTION_APP_SLOTS = 6
+private const val DEFAULT_SLOT_DPI = 240
+private const val MIN_SLOT_DPI = 120
+private const val MAX_SLOT_DPI = 480
 private const val DEFAULT_PROJECTION_PORT = 8080
 private const val PREF_CUSTOM_PROJECTION_APPS = "custom_projection_apps"
 

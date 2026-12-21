@@ -80,6 +80,7 @@ internal fun parseTripIp(raw: String): TripIpParse {
         1 -> text = text.substringBefore(':')
         else -> return TripIpParse.Invalid(TripIpProblem.EXTRA_CHARS)
     }
+
     if (text.isEmpty()) return TripIpParse.Invalid(TripIpProblem.UNUSABLE)
 
     /*
@@ -117,6 +118,12 @@ internal fun parseTripIp(raw: String): TripIpParse {
 
     return TripIpParse.Valid(octets.joinToString("."))
 }
+
+/** 归档跟随实际连接地址；外部广播地址仅用于没有连接时的离线首选项。 */
+internal fun tripArchiveDevice(connectedIp: String?, fallback: String): String =
+    (connectedIp?.let(::parseTripIp) as? TripIpParse.Valid)?.ip
+        ?: connectedIp?.trim()?.takeIf { it.isNotEmpty() }
+        ?: fallback
 
 /** 校验失败的中文说明（UI 直接用，不再拼字符串）。 */
 internal fun tripIpProblemText(problem: TripIpProblem): String = when (problem) {

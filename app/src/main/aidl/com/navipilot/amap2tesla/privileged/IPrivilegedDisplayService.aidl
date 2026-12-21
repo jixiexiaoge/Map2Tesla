@@ -18,5 +18,4 @@ interface IPrivilegedDisplayService {
     int ensureActivityOnDisplay(int displayId, String packageName, String className);
     String getLastLaunchError();
     boolean setDisplayDensity(int displayId, int densityDpi);
-    boolean setNotificationListenerEnabled(String component, boolean enabled);
 }

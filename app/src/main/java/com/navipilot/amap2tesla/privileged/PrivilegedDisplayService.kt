@@ -545,19 +545,6 @@ class PrivilegedDisplayService : IPrivilegedDisplayService.Stub() {
         return result.exitCode == 0
     }
 
-    override fun setNotificationListenerEnabled(component: String, enabled: Boolean): Boolean {
-        if (!COMPONENT_NAME_PATTERN.matches(component)) {
-            Log.w(TAG, "Refusing invalid notification listener component: $component")
-            return false
-        }
-        val verb = if (enabled) "allow_listener" else "disallow_listener"
-        val result = shell("cmd notification $verb ${quote(component)}")
-        if (result.exitCode != 0) {
-            Log.w(TAG, "cmd notification $verb failed: ${result.output}")
-        }
-        return result.exitCode == 0
-    }
-
     private fun launchResolvedComponent(displayId: Int, component: String): Boolean {
         Log.i(TAG, "Launching $component on display $displayId")
         val pkg = component.substringBefore('/')
@@ -1043,8 +1030,6 @@ class PrivilegedDisplayService : IPrivilegedDisplayService.Stub() {
             Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+")
         private val CLASS_NAME_PATTERN =
             Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+")
-        private val COMPONENT_NAME_PATTERN =
-            Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)*/[A-Za-z0-9_.$]+")
         private val ROOT_TASK_PATTERN = Regex(
             """RootTask id=(\d+).*?displayId=(\d+).*?(?=\r?\nRootTask id=|\z)""",
             setOf(RegexOption.DOT_MATCHES_ALL)

@@ -103,6 +103,17 @@
       font-size: clamp(14px, 2.2vw, 18px);
       font-weight: 700;
     }
+    #reconnectBtn {
+      margin-top: 12px;
+      min-height: 44px;
+      padding: 0 22px;
+      border: none;
+      border-radius: 22px;
+      background: #326bea;
+      color: white;
+      font: inherit;
+      cursor: pointer;
+    }
     .feature-grid,
     .guide-grid {
       display: grid;
@@ -799,7 +810,8 @@
     }
     #notifBanner .notif-body {
       flex: 1;
-      min-width: 0;
+      min-width: 44px;
+      min-height: 44px;
       cursor: pointer;
     }
     #notifBanner .notif-app {
@@ -827,8 +839,8 @@
       background: rgba(255, 255, 255, 0.12);
       border: none;
       color: #fff;
-      width: 28px;
-      height: 28px;
+      width: 44px;
+      height: 44px;
       border-radius: 50%;
       font-size: 16px;
       cursor: pointer;
@@ -935,6 +947,7 @@
     <h1 id="statusTitle">特投屏</h1>
     <p id="statusSubtitle">支持车机地图、全部手机 App 与悬浮小窗，可在车机浏览器中查看与触摸控制。</p>
     <div id="statusReason">正在连接手机投屏服务...</div>
+    <button id="reconnectBtn" type="button">立即重连</button>
     <div id="featureGrid" class="feature-grid" aria-hidden="true">
       <div class="feature">
         <strong>全应用与小窗</strong>
@@ -981,8 +994,7 @@
     const status = document.getElementById('status');
     const statusReason = document.getElementById('statusReason');
     const sound = document.getElementById('sound');
-    const statusTitle = document.getElementById('statusTitle');
-    const statusSubtitle = document.getElementById('statusSubtitle');
+    const reconnectBtn = document.getElementById('reconnectBtn');
     const dockBar = document.getElementById('dockBar');
     const dockFpsVal = document.getElementById('dockFpsVal');
     const dockToggleBtn = document.getElementById('dockToggleBtn');
@@ -1037,20 +1049,17 @@
     const taskClearBgBtn = document.getElementById('taskClearBgBtn');
     const appDrawerBody = document.getElementById('appDrawerBody');
     let recentPackages = [];
-    const PLAYER_REVISION = '20261221-1';
+    let lastRenderedTasksKey = '';
+    const PLAYER_REVISION = '20261221-2';
     let control = null;
     let heartbeatTimer = null;
     let retryTimer = null;
-    let retryReason = '';
-    let retryRemaining = 0;
     let retryReloadStream = false;
-    let reconnecting = false;
     let outputWidth = 1168;
     let outputHeight = 912;
     let viewportTimer = null;
     let interactive = true;
     let lastDisplayId = -1;
-    let lastFrameSequence = -1;
     let lastStreamReloadAt = 0;
     let audioFormat = '';
     let audioContext = null;
@@ -1072,20 +1081,24 @@
       status.style.display = 'none';
     }
 
-    function markConnected() {
+    function cancelRetry() {
       if (retryTimer) {
         clearTimeout(retryTimer);
         retryTimer = null;
       }
-      retryReason = '';
-      retryRemaining = 0;
       retryReloadStream = false;
-      reconnecting = false;
+    }
+
+    function markConnected() {
+      // Fresh encoder frames and a working control socket do not prove MJPEG delivery.
+      if (retryReloadStream) return;
+      cancelRetry();
       hideStatus();
     }
 
     screen.addEventListener('load', () => {
       if (streamHealthy) {
+        retryReloadStream = false;
         markConnected();
       }
     });
@@ -1094,9 +1107,9 @@
       scheduleRetry('视频流连接异常', true);
     });
 
-    function reloadStream(reason) {
+    function reloadStream(reason, force = false) {
       const now = Date.now();
-      if (now - lastStreamReloadAt < 1500) return;
+      if (!force && now - lastStreamReloadAt < 1500) return;
       lastStreamReloadAt = now;
       showStatus(reason || '正在刷新投屏画面...');
       screen.src = '/stream?t=' + now;
@@ -1119,7 +1132,6 @@
             socket.send(JSON.stringify({ type: 'ping' }));
           }
         }, 2000);
-        reconnecting = false;
         reportViewport();
         if (streamHealthy) {
           markConnected();
@@ -1132,7 +1144,7 @@
         lastMoveAt.clear();
         control = null;
         if (streamHealthy) {
-          hideStatus();
+          if (!retryReloadStream) hideStatus();
           setTimeout(connectControl, 1000);
         } else {
           scheduleRetry('控制连接已断开', false);
@@ -1217,43 +1229,31 @@
       window.visualViewport.addEventListener('resize', scheduleViewportReport);
     }
 
-    function updateModePresentation(health) {
-      const airPlay = health.interactive === false;
-      statusTitle.textContent = airPlay ? '镜像接收已就绪' : '特投屏';
-      statusSubtitle.textContent = airPlay
-        ? '连接后画面会自动显示，无需再次点击投屏。'
-        : '支持车机地图、全部手机 App 与悬浮小窗，可在车机浏览器中查看和触摸控制。';
-      document.getElementById('featureGrid').style.display = airPlay ? 'none' : '';
-      document.getElementById('guideGrid').style.display = airPlay ? 'none' : '';
-      document.getElementById('statusTip').textContent = airPlay
-        ? '发送设备与手机需在同一网络。断开后此页面会等待重新连接。'
-        : '请确认手机投屏仍在运行、内置虚拟屏服务已激活，并检查当前连接模式的网络。';
+    function reconnect(reload) {
+      cancelRetry();
+      showStatus('正在重新连接手机投屏服务...');
+      if (reload) reloadStream('正在重新连接视频流...', true);
+      connectControl();
+      updateStats();
     }
+
+    reconnectBtn.addEventListener('click', event => {
+      event.preventDefault();
+      event.stopPropagation();
+      const previous = control;
+      control = null;
+      clearInterval(heartbeatTimer);
+      pointerIds.clear();
+      lastMoveAt.clear();
+      if (previous) runSafely(() => previous.close());
+      reconnect(true);
+    });
 
     function scheduleRetry(reason, shouldReloadStream) {
-      retryReason = reason;
+      if (retryReloadStream && !shouldReloadStream) return;
       retryReloadStream = retryReloadStream || shouldReloadStream;
-      if (retryTimer) {
-        renderRetry();
-        return;
-      }
-
-      renderRetry();
-      retryTimer = setTimeout(() => {
-        retryTimer = null;
-        reconnecting = true;
-        showStatus('正在重新连接手机投屏服务...');
-        if (retryReloadStream) {
-          reloadStream('正在重新连接视频流...');
-        }
-        retryReloadStream = false;
-        connectControl();
-        setTimeout(updateStats, 500);
-      }, 2000);
-    }
-
-    function renderRetry() {
-      showStatus(retryReason + '，2 秒后自动重试');
+      showStatus(reason + '，2 秒后自动重试');
+      if (!retryTimer) retryTimer = setTimeout(() => reconnect(retryReloadStream), 2000);
     }
 
     function runSafely(action) {
@@ -2040,7 +2040,6 @@
           outputHeight = health.height;
         }
         interactive = health.interactive !== false;
-        updateModePresentation(health);
         screen.style.touchAction = interactive ? 'none' : 'auto';
         if (dockBar) {
           dockBar.style.display = interactive ? 'flex' : 'none';
@@ -2052,18 +2051,12 @@
           health.displayId !== lastDisplayId;
         if (displayChanged) {
           lastDisplayId = health.displayId;
-          lastFrameSequence = -1;
-          reloadStream('投屏应用已切换，正在刷新画面...');
-        }
-        if (health.frameSequence !== lastFrameSequence) {
-          lastFrameSequence = health.frameSequence;
+          if (!retryReloadStream) reloadStream('投屏应用已切换，正在刷新画面...');
         }
         streamHealthy = health.running &&
-          !health.waitingForSender &&
           Number(health.frameSequence) > 0 &&
           Number(health.frameAgeMs) >= 0 &&
           Number(health.frameAgeMs) < 10_000;
-        screen.style.visibility = !interactive && !streamHealthy ? 'hidden' : 'visible';
         updateAudio(health);
         if (typeof window.updateNotificationBanner === 'function') {
           window.updateNotificationBanner(health.notification);
@@ -2071,19 +2064,16 @@
         if (dockFpsVal) {
           dockFpsVal.textContent = Number(health.fps) > 0 ? Number(health.fps).toFixed(0) : '--';
         }
-        if (health.apps) {
+        if (health.currentPackage !== undefined) latestMainPackage = health.currentPackage || '';
+        if (Array.isArray(health.apps)) {
           latestApps = health.apps;
-          latestMainPackage = health.currentPackage || '';
-          renderDockApps(health.apps, health.currentPackage);
+          renderDockApps(latestApps, latestMainPackage);
           if (pipPicker && pipPicker.classList.contains('visible')) {
             renderPipPicker();
           }
         }
         if (Array.isArray(health.recentPackages)) {
           recentPackages = health.recentPackages;
-          if (appDrawerMask && appDrawerMask.classList.contains('visible')) {
-            renderTaskManager();
-          }
         }
         const nextPipId = Number(health.pipDisplayId);
         const nextPipActive = Number.isFinite(nextPipId) && nextPipId > 0 && Boolean(health.pipPackage);
@@ -2101,6 +2091,9 @@
         pipActive = nextPipActive;
         pipDisplayId = nextPipActive ? nextPipId : -1;
         pipPackage = nextPipActive ? String(health.pipPackage) : '';
+        if (appDrawerMask && appDrawerMask.classList.contains('visible')) {
+          renderTaskManager();
+        }
         if (pipDisplayChanged) {
           renderPipUi();
           if (pipActive && !pipMinimized) {
@@ -2116,13 +2109,10 @@
             '手机投屏异常：' + (health.status || '服务未运行'),
             true
           );
-        } else if (health.waitingForSender || (!interactive && !streamHealthy)) {
-          markConnected();
-          showStatus(health.waitingForSender
-            ? '等待 AirPlay 设备连接，连接后自动显示'
-            : 'AirPlay 已连接，正在等待镜像画面...');
         } else if (streamHealthy) {
           markConnected();
+        } else if (!retryTimer) {
+          showStatus('正在等待手机投屏画面...');
         }
       } catch (error) {
         streamHealthy = false;
@@ -2158,11 +2148,14 @@
 
     function renderTaskManager() {
       if (!appDrawerBody) return;
-      appDrawerBody.innerHTML = '';
-      appDrawerBody.classList.add('task-list');
       const list = recentPackages.slice();
       if (latestMainPackage && !list.includes(latestMainPackage)) list.unshift(latestMainPackage);
       if (pipPackage && !list.includes(pipPackage)) list.push(pipPackage);
+      const labels = list.map(resolveAppLabel);
+      const key = JSON.stringify([latestMainPackage, pipPackage, list, labels]);
+      if (key === lastRenderedTasksKey) return;
+      lastRenderedTasksKey = key;
+      appDrawerBody.replaceChildren();
       if (taskCountBadge) {
         taskCountBadge.textContent = list.length + ' 个应用';
       }
@@ -2177,7 +2170,7 @@
         appDrawerBody.appendChild(empty);
         return;
       }
-      list.forEach((pkg) => {
+      list.forEach((pkg, index) => {
         const row = document.createElement('div');
         row.className = 'drawer-task-row';
         const meta = document.createElement('div');
@@ -2188,7 +2181,7 @@
         icon.alt = pkg;
         const label = document.createElement('div');
         label.className = 'drawer-app-name';
-        label.textContent = resolveAppLabel(pkg);
+        label.textContent = labels[index];
         meta.appendChild(icon);
         meta.appendChild(label);
         const badge = document.createElement('span');
@@ -2295,6 +2288,7 @@
       const closeEl = document.getElementById('notifClose');
 
       function hideBanner() {
+        currentNotifPkg = '';
         if (bannerEl) bannerEl.classList.remove('visible');
         if (notifTimer) {
           clearTimeout(notifTimer);
@@ -2324,7 +2318,12 @@
       }
 
       window.updateNotificationBanner = function (notif) {
-        if (!bannerEl || !notif || !notif.id) return;
+        if (!bannerEl) return;
+        if (!notif || !notif.id) {
+          hideBanner();
+          lastNotifId = 0;
+          return;
+        }
         if (notif.id === lastNotifId) return;
         lastNotifId = notif.id;
         currentNotifPkg = notif.packageName || '';

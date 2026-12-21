@@ -10,6 +10,21 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class V83EnhancementsTest {
+    @Test
+    fun bannerRedactsTitleAndBodyUnlessExplicitlyEnabled() {
+        // Given / When
+        val hidden = CarNotificationStore.publish("msg.app", "Chat", "Name", "Body")
+        val visible = CarNotificationStore.publish("msg.app", "Chat", "Name", "Body", includeContent = true)
+        CarNotificationStore.clear()
+
+        // Then
+        assertEquals("Chat", hidden.appName)
+        assertEquals("", hidden.title)
+        assertEquals("", hidden.text)
+        assertEquals("Name", visible.title)
+        assertEquals("Body", visible.text)
+        assertNull(CarNotificationStore.currentActive())
+    }
 
     @Test
     fun buildCandidateDownloadUrls_addsDomesticMirrorsForGithubUrls() {

@@ -2,6 +2,7 @@ package com.jixiexiaoge.drivingassist.tripcenter
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +22,8 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -51,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jixiexiaoge.drivingassist.ui.utils.localized
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -150,8 +154,11 @@ internal fun TripCenterPage(
     var selectedRoute by remember { mutableStateOf<TripRoute?>(null) }
     /** 不看车机、只看本机已下载档案（下车断网后仍能回看） */
     var offlineMode by remember { mutableStateOf(false) }
-    val offlineRoutes = remember(offlineMode, deviceId) {
-        if (offlineMode) archive.archivedRouteSummaries(deviceId) else emptyList()
+    var offlineDevice by remember { mutableStateOf(deviceId) }
+    val openOffline: () -> Unit = {
+        offlineDevice = tripArchiveDevice((conn as? Conn.Ready)?.ip ?: request?.ip, deviceId)
+        selectedRoute = null
+        offlineMode = true
     }
 
     LaunchedEffect(request) {
@@ -216,19 +223,18 @@ internal fun TripCenterPage(
             TripRouteList(
                 client = null,
                 archive = archive,
-                deviceId = deviceId,
-                connectionLabel = localized("本机已保存", "On this phone"),
+                deviceId = offlineDevice,
+                connectionLabel = localized("离线档案", "Offline trips"),
                 onOpen = { selectedRoute = it },
                 onBack = { offlineMode = false },
-                onChangeAddress = null,
-                offlineRoutes = offlineRoutes,
+                onSelectDevice = { offlineDevice = it },
                 modifier = modifier,
             )
         } else {
             TripDetailPage(
                 client = null,
                 archive = archive,
-                deviceId = deviceId,
+                deviceId = offlineDevice,
                 route = current,
                 onBack = { selectedRoute = null },
                 modifier = modifier,
@@ -240,11 +246,12 @@ internal fun TripCenterPage(
     val ready = conn as? Conn.Ready
     if (ready != null && !forceConnect) {
         val current = selectedRoute
+        val connectedDevice = tripArchiveDevice(ready.ip, deviceId)
         if (current == null) {
             TripRouteList(
                 client = ready.client,
                 archive = archive,
-                deviceId = deviceId,
+                deviceId = connectedDevice,
                 connectionLabel = if (ready.manual) {
                     localized("手动 ${ready.ip}", "Manual ${ready.ip}")
                 } else {
@@ -252,7 +259,7 @@ internal fun TripCenterPage(
                 },
                 onOpen = { selectedRoute = it },
                 onBack = onBack,
-                onChangeAddress = {
+                onlineActions = OnlineActions(openOffline) {
                     manualText = ready.ip
                     manualError = null
                     manualOpen = true
@@ -264,7 +271,7 @@ internal fun TripCenterPage(
             TripDetailPage(
                 client = ready.client,
                 archive = archive,
-                deviceId = deviceId,
+                deviceId = connectedDevice,
                 route = current,
                 onBack = { selectedRoute = null },
                 modifier = modifier,
@@ -276,22 +283,26 @@ internal fun TripCenterPage(
     TripConnectScreen(
         state = conn,
         manualOpen = manualOpen,
-        manualText = manualText,
-        manualError = manualError,
-        onManualTextChange = {
-            manualText = it
-            manualError = null
+        manualPanel = {
+            ManualIpPanel(
+                value = manualText,
+                error = manualError,
+                connecting = conn is Conn.Connecting,
+                onValueChange = {
+                    manualText = it
+                    manualError = null
+                },
+                onSubmit = connectManual,
+                onClose = { manualOpen = false },
+            )
         },
-        onConnectManual = connectManual,
         onOpenManual = {
             manualOpen = true
             if (manualText.isBlank()) {
                 manualText = (conn as? Conn.Ready)?.ip ?: store.lastManualIp().orEmpty()
             }
         },
-        onCloseManual = { manualOpen = false },
-        offlineCount = remember(deviceId) { archive.archivedRoutes(deviceId).size },
-        onOpenOffline = { offlineMode = true; selectedRoute = null },
+        onOpenOffline = openOffline,
         onRetry = retry,
         onBack = {
             // 已连上时按返回=回列表，没连上时才真的返回上一页
@@ -323,14 +334,8 @@ private fun initialRequest(
 private fun TripConnectScreen(
     state: Conn,
     manualOpen: Boolean,
-    manualText: String,
-    manualError: String?,
-    onManualTextChange: (String) -> Unit,
-    onConnectManual: () -> Unit,
+    manualPanel: @Composable () -> Unit,
     onOpenManual: () -> Unit,
-    onCloseManual: () -> Unit,
-    /** 本机已建档的行程数：>0 才显示「离线浏览」入口 */
-    offlineCount: Int,
     onOpenOffline: () -> Unit,
     onRetry: () -> Unit,
     onBack: () -> Unit,
@@ -348,126 +353,26 @@ private fun TripConnectScreen(
                 .padding(horizontal = 16.dp, vertical = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            when (state) {
-                is Conn.Connecting -> {
-                    CircularProgressIndicator(Modifier.size(28.dp), color = TripAccent)
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        localized("正在连接 ${state.ip} …", "Connecting to ${state.ip} …"),
-                        color = TripTextMain,
-                        fontSize = 13.sp,
-                        textAlign = TextAlign.Center,
-                    )
-                    Text(
-                        if (state.manual) {
-                            localized("使用手动输入的地址", "Using manual address")
-                        } else {
-                            localized("使用 App 已发现的车机地址", "Using discovered address")
-                        },
-                        color = TripTextDim,
-                        fontSize = 11.sp,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
-                }
-
-                is Conn.Broken -> {
-                    Text(
-                        localized("连不上 ${state.ip}", "Cannot reach ${state.ip}"),
-                        color = TripDanger,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        textAlign = TextAlign.Center,
-                    )
-                    // 手动连接的失败原因已经显示在输入框下方，这里不重复
-                    if (!(manualOpen && state.manual)) {
-                        Text(
-                            state.reason,
-                            color = TripTextDim,
-                            fontSize = 11.sp,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(top = 6.dp),
+            TripConnectionStatus(state, manualOpen)
+            if (state is Conn.Broken || state is Conn.NoAddress) {
+                Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    val retry = if (state is Conn.Broken) localized("重试", "Retry") else localized("重新读取", "Re-read")
+                    TripActionChip(retry, onRetry, primary = false)
+                    if (!manualOpen) {
+                        TripActionChip(
+                            localized("手动输入 IP", "Enter IP"),
+                            onOpenManual,
+                            primary = true,
+                            testTag = "trip-connect-manual",
                         )
                     }
-                    Row(
-                        Modifier.padding(top = 14.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        TripActionChip(localized("重试", "Retry"), onRetry, primary = false)
-                        if (!manualOpen) {
-                            TripActionChip(
-                                localized("手动输入 IP", "Enter IP"),
-                                onOpenManual,
-                                primary = true,
-                                testTag = "trip-connect-manual",
-                            )
-                        }
-                    }
-                }
-
-                is Conn.NoAddress -> {
-                    Text(
-                        localized("没有拿到车机地址", "No device address"),
-                        color = TripTextMain,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Text(
-                        state.hint ?: localized(
-                            "手机还没连上车机热点，App 也没收到广播。\n可以手动填车机 IP 直接连。",
-                            "Phone is not on the device hotspot.\nYou can enter the device IP manually.",
-                        ),
-                        color = TripTextDim,
-                        fontSize = 11.sp,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(top = 6.dp),
-                    )
-                    Row(
-                        Modifier.padding(top = 14.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        TripActionChip(localized("重新读取", "Re-read"), onRetry, primary = false)
-                        if (!manualOpen) {
-                            TripActionChip(
-                                localized("手动输入 IP", "Enter IP"),
-                                onOpenManual,
-                                primary = true,
-                                testTag = "trip-connect-manual",
-                            )
-                        }
-                    }
-                }
-
-                is Conn.Ready -> {
-                    Text(
-                        localized("已连接 ${state.ip}", "Connected to ${state.ip}"),
-                        color = Color(0xFF34D399),
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Text(
-                        localized(
-                            "换一个地址会重新连接；不改就直接返回列表。",
-                            "Entering another address reconnects instantly.",
-                        ),
-                        color = TripTextDim,
-                        fontSize = 11.sp,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(top = 6.dp),
-                    )
                 }
             }
 
             Spacer(Modifier.height(16.dp))
 
             if (manualOpen) {
-                ManualIpPanel(
-                    value = manualText,
-                    error = manualError,
-                    connecting = connecting,
-                    onValueChange = onManualTextChange,
-                    onSubmit = onConnectManual,
-                    onClose = onCloseManual,
-                )
+                manualPanel()
             } else if (connecting) {
                 // 自动连接中给一条"不想等"的出口，而不是让用户干看着转圈
                 Text(
@@ -478,35 +383,57 @@ private fun TripConnectScreen(
                 )
             }
 
-            /*
-             * 离线入口：车上存过的视频与报告，下车断网后必须还能打开。
-             * 之前只要连不上车机就永远停在连接页，把"已保存"的档案一起锁在门外。
-             */
-            if (offlineCount > 0) {
-                Spacer(Modifier.height(20.dp))
-                Text(
-                    localized(
-                        "浏览本机已保存行程（$offlineCount 条）",
-                        "Browse $offlineCount saved trips",
-                    ),
-                    color = Color(0xFF34D399),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier
-                        .background(Color(0x2234D399), RoundedCornerShape(12.dp))
-                        .clickable(onClick = onOpenOffline)
-                        .padding(horizontal = 14.dp, vertical = 7.dp)
-                        .testTag("trip-open-offline"),
-                )
-                Text(
-                    localized("不需要连接车机", "Works without the device"),
-                    color = TripTextDim,
-                    fontSize = 11.sp,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
-            }
+            Spacer(Modifier.height(20.dp))
+            TripActionChip(localized("浏览本机离线档案", "Browse offline trips"), onOpenOffline, false, "trip-open-offline")
+            Text(localized("不需要连接车机", "Works without the device"), color = TripTextDim, fontSize = 11.sp)
         }
     }
+}
+
+@Composable
+private fun TripConnectionStatus(state: Conn, manualOpen: Boolean) {
+    if (state is Conn.Connecting) {
+        CircularProgressIndicator(Modifier.size(28.dp), color = TripAccent)
+        Spacer(Modifier.height(12.dp))
+    }
+    val title = when (state) {
+        is Conn.Connecting -> localized("正在连接 ${state.ip} …", "Connecting to ${state.ip} …")
+        is Conn.Broken -> localized("连不上 ${state.ip}", "Cannot reach ${state.ip}")
+        is Conn.NoAddress -> localized("没有拿到车机地址", "No device address")
+        is Conn.Ready -> localized("已连接 ${state.ip}", "Connected to ${state.ip}")
+    }
+    val detail = connectionDetail(state, manualOpen)
+    Text(
+        title,
+        color = when (state) {
+            is Conn.Broken -> TripDanger
+            is Conn.Ready -> Color(0xFF34D399)
+            else -> TripTextMain
+        },
+        fontSize = 14.sp,
+        fontWeight = FontWeight.SemiBold,
+        textAlign = TextAlign.Center,
+    )
+    if (detail != null) {
+        Text(detail, Modifier.padding(top = 6.dp), color = TripTextDim, fontSize = 11.sp, textAlign = TextAlign.Center)
+    }
+}
+
+private fun connectionDetail(state: Conn, manualOpen: Boolean): String? = when (state) {
+    is Conn.Connecting -> if (state.manual) {
+        localized("使用手动输入的地址", "Using manual address")
+    } else {
+        localized("使用 App 已发现的车机地址", "Using discovered address")
+    }
+    is Conn.Broken -> state.reason.takeUnless { manualOpen && state.manual }
+    is Conn.NoAddress -> state.hint ?: localized(
+        "手机还没连上车机热点，App 也没收到广播。\n可以手动填车机 IP 直接连。",
+        "Phone is not on the device hotspot.\nYou can enter the device IP manually.",
+    )
+    is Conn.Ready -> localized(
+        "换一个地址会重新连接；不改就直接返回列表。",
+        "Entering another address reconnects instantly.",
+    )
 }
 
 /** 连接页的胶囊按钮（全 App 同款配色，不引 Material Button 以免主题差异） */
@@ -621,6 +548,50 @@ private fun ManualIpPanel(
 
 // ── 列表 ─────────────────────────────────────────────────────────────────
 
+private class OnlineActions(val openOffline: () -> Unit, val changeAddress: () -> Unit)
+
+private data class RouteListData(
+    val routes: List<TripRoute> = emptyList(),
+    val downloaded: Map<String, Int> = emptyMap(),
+    val devices: List<TripArchiveInfo> = emptyList(),
+    val error: String? = null,
+    val endpointMissing: Boolean = false,
+)
+
+private suspend fun loadRouteList(
+    client: TripCenterClient?,
+    archive: TripArchiveStore,
+    deviceId: String,
+): RouteListData = withContext(Dispatchers.IO) {
+    if (client == null) {
+        try {
+            val devices = archive.archivedDevices()
+            val selected = devices.selectArchive(deviceId)
+            val routes = if (selected?.deviceId == deviceId) archive.archivedRouteSummaries(deviceId) else emptyList()
+            RouteListData(routes = routes, devices = devices)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            RouteListData(error = localized("读取离线档案失败", "Could not read offline trips"))
+        }
+    } else {
+        client.routes(offset = 0, limit = 30).fold(
+            onSuccess = { list ->
+                RouteListData(
+                    routes = list,
+                    downloaded = list.associate { it.routeId to archive.downloadedCount(deviceId, it.routeId) },
+                )
+            },
+            onFailure = { failure ->
+                RouteListData(
+                    endpointMissing = failure is TripError.EndpointMissing,
+                    error = failure.message ?: localized("读取失败", "Failed"),
+                )
+            },
+        )
+    }
+}
+
 @Composable
 private fun TripRouteList(
     client: TripCenterClient?,
@@ -629,105 +600,220 @@ private fun TripRouteList(
     connectionLabel: String,
     onOpen: (TripRoute) -> Unit,
     onBack: () -> Unit,
-    onChangeAddress: (() -> Unit)?,
     modifier: Modifier,
-    /** 离线模式下的行程摘要（来自本机 manifest） */
-    offlineRoutes: List<TripRoute>? = null,
+    onlineActions: OnlineActions? = null,
+    onSelectDevice: ((String) -> Unit)? = null,
 ) {
-    var routes by remember(offlineRoutes) {
-        mutableStateOf(offlineRoutes.orEmpty())
-    }
-    var loading by remember { mutableStateOf(client != null) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var endpointMissing by remember { mutableStateOf(false) }
     var reload by remember { mutableIntStateOf(0) }
-    var cacheBytes by remember(deviceId, reload) { mutableLongStateOf(archive.totalCacheBytes(deviceId)) }
+    var data by remember(deviceId, client, reload) { mutableStateOf<RouteListData?>(null) }
+    var cleaning by remember { mutableStateOf(false) }
+    var notice by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
 
-    LaunchedEffect(reload, client) {
-        if (client == null) {
-            routes = offlineRoutes.orEmpty()
-            loading = false
-            error = if (routes.isEmpty()) {
-                localized("本机还没有保存任何行程", "Nothing saved on this phone")
-            } else {
-                null
-            }
-            return@LaunchedEffect
+    LaunchedEffect(reload, client, deviceId) {
+        val loaded = loadRouteList(client, archive, deviceId)
+        val selected = loaded.devices.selectArchive(deviceId)
+        if (selected != null && selected.deviceId != deviceId) {
+            onSelectDevice?.invoke(selected.deviceId)
+        } else {
+            data = loaded
         }
-        loading = true
-        error = null
-        endpointMissing = false
-        client.routes(offset = 0, limit = 30).fold(
-            onSuccess = { routes = it },
-            onFailure = { throwable ->
-                val tripError = throwable as? TripError
-                endpointMissing = tripError is TripError.EndpointMissing
-                error = throwable.message ?: localized("读取失败", "Failed")
-            },
-        )
-        loading = false
     }
-
+    val current = data
     Column(modifier.fillMaxSize().background(TripBg).testTag("trip-center-page")) {
-        TripHeader(
-            title = localized("行程中心", "Trip center"),
-            subtitle = if (routes.isEmpty()) {
-                connectionLabel
-            } else {
-                localized("$connectionLabel · 共 ${routes.size} 条", "$connectionLabel · ${routes.size}")
-            },
-            onBack = onBack,
-            onReload = { reload++ },
-            showReload = !loading && client != null,
-            onChangeAddress = onChangeAddress,
-            clearCacheLabel = if (cacheBytes > 0L) {
-                val mb = cacheBytes / (1024.0 * 1024.0)
-                localized("清缓存 ${"%.1f".format(mb)}M", "Clear ${"%.1f".format(mb)}M")
-            } else {
-                null
-            },
-            onClearCache = if (cacheBytes > 0L) {
-                {
-                    archive.clearDeviceCache(deviceId)
-                    cacheBytes = 0L
+        RouteListHeader(connectionLabel, deviceId, current, onlineActions, cleaning, onBack) { reload++ }
+        if (onSelectDevice != null && current != null) {
+            OfflineArchiveActions(current.devices, deviceId, cleaning, onSelect = {
+                notice = null
+                onSelectDevice(it)
+            }) { info, deleteArchive ->
+                cleaning = true
+                notice = null
+                scope.launch {
+                    notice = cleanArchive(archive, info, deleteArchive)
+                    cleaning = false
                     reload++
                 }
-            } else {
-                null
-            },
+            }
+        }
+        notice?.let { TripNote(it) }
+        if (current == null || cleaning) {
+            TripLoading()
+        } else {
+            RouteListContent(current, onlineActions, onOpen) { reload++ }
+        }
+    }
+}
+
+private suspend fun cleanArchive(archive: TripArchiveStore, info: TripArchiveInfo, deleteArchive: Boolean): String {
+    val result = withContext(Dispatchers.IO) {
+        runCatching {
+            if (deleteArchive) archive.deleteOfflineArchive(info)
+            else archive.cleanTemporaryFiles(info.deviceId)
+        }
+    }
+    return result.fold(
+        onSuccess = {
+            val size = formatBytes(it)
+            localized("${info.deviceId}：已释放 $size", "${info.deviceId}: freed $size")
+        },
+        onFailure = {
+            localized(
+                "${info.deviceId}：清理未完成，请检查剩余文件后重试",
+                "${info.deviceId}: cleanup incomplete; check files and retry",
+            )
+        },
+    )
+}
+
+@Composable
+private fun RouteListHeader(
+    label: String,
+    deviceId: String,
+    data: RouteListData?,
+    online: OnlineActions?,
+    cleaning: Boolean,
+    onBack: () -> Unit,
+    onReload: () -> Unit,
+) {
+    val count = data?.routes.orEmpty().size
+    TripHeader(
+        title = if (online == null) label else localized("行程中心", "Trip center"),
+        subtitle = when {
+            online == null -> if (count == 0) "" else deviceId
+            count == 0 -> label
+            else -> localized("$label · $count 条", "$label · $count")
+        },
+        onBack = onBack,
+        onReload = onReload,
+        showReload = data != null && !cleaning,
+    )
+    if (online != null) {
+        Row(
+            Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            AppChip(
+                localized("换地址", "Change IP"),
+                active = false,
+                onClick = online.changeAddress,
+                modifier = Modifier.testTag("trip-change-address"),
+            )
+            AppChip(
+                localized("离线档案", "Offline trips"),
+                active = false,
+                onClick = online.openOffline,
+                modifier = Modifier.testTag("trip-open-offline"),
+            )
+        }
+    }
+}
+
+@Composable
+private fun RouteListContent(
+    data: RouteListData,
+    online: OnlineActions?,
+    onOpen: (TripRoute) -> Unit,
+    onRetry: () -> Unit,
+) {
+    when {
+        data.endpointMissing -> TripEmpty(
+            localized(
+                "车机固件不支持行程记录接口。\n（/api/dashcam/* 不存在，不是没有行程）",
+                "Dashcam API not available on this firmware",
+            ),
         )
-        when {
-            loading -> TripLoading()
-            endpointMissing -> TripEmpty(
-                localized(
-                    "车机固件不支持行程记录接口。\n（/api/dashcam/* 不存在，不是没有行程）",
-                    "Dashcam API not available on this firmware",
-                ),
-            )
-            error != null -> TripErrorBox(
-                message = error!!,
-                onRetry = { reload++ },
-                // 请求层失败也可能是因为车机换了地址：给一条换地址的路
-                secondaryLabel = if (onChangeAddress != null) localized("改用车机 IP", "Change IP") else null,
-                onSecondary = onChangeAddress,
-            )
-            routes.isEmpty() -> TripEmpty(
-                localized("还没有行程记录。\n开一段路再回来看。", "No trips yet"),
-            )
-            else -> LazyColumn(
-                Modifier.fillMaxSize().padding(horizontal = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                items(routes, key = { it.routeId }) { route ->
-                    TripRouteRow(
-                        route = route,
-                        downloaded = archive.downloadedCount(deviceId, route.routeId),
-                        onClick = { onOpen(route) },
-                    )
-                }
+        data.error != null -> TripErrorBox(
+            message = data.error,
+            onRetry = onRetry,
+            secondaryLabel = if (online != null) localized("改用车机 IP", "Change IP") else null,
+            onSecondary = online?.changeAddress,
+        )
+        data.routes.isEmpty() && online == null -> TripEmpty(localized("本机暂无离线行程", "No offline trips"))
+        data.routes.isEmpty() -> TripEmpty(localized("还没有行程记录。\n开一段路再回来看。", "No trips yet"))
+        else -> LazyColumn(
+            Modifier.fillMaxSize().padding(horizontal = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items(data.routes, key = { it.routeId }) { route ->
+                TripRouteRow(
+                    route = route,
+                    downloaded = (if (online == null) route.segmentCount else data.downloaded[route.routeId]) ?: 0,
+                    onClick = { onOpen(route) },
+                )
             }
         }
     }
+}
+
+@Composable
+private fun OfflineArchiveActions(
+    devices: List<TripArchiveInfo>,
+    deviceId: String,
+    cleaning: Boolean,
+    onSelect: (String) -> Unit,
+    onClean: (TripArchiveInfo, Boolean) -> Unit,
+) {
+    val info = devices.firstOrNull { it.deviceId == deviceId } ?: return
+    var confirm by remember(info) { mutableStateOf(false) }
+    val summary = localized(
+        "设备 $deviceId · ${info.routeCount} 条 · ${formatBytes(info.bytes)}",
+        "Device $deviceId · ${info.routeCount} trips · ${formatBytes(info.bytes)}",
+    )
+    Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (devices.size > 1) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                devices.forEach { device ->
+                    AppChip(device.deviceId, device == info, { onSelect(device.deviceId) }, enabled = !cleaning)
+                }
+            }
+        }
+        Text(summary, color = TripTextMain, fontSize = 12.sp)
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val size = formatBytes(info.temporaryBytes)
+            AppChip(
+                localized("清理临时文件 $size", "Clear temporary files $size"),
+                active = false,
+                onClick = { onClean(info, false) },
+                enabled = !cleaning && info.temporaryCount > 0,
+            )
+            AppChip(
+                localized("删除离线档案", "Delete offline trips"),
+                active = true,
+                accent = TripDanger,
+                onClick = { confirm = true },
+                enabled = !cleaning,
+            )
+        }
+    }
+    if (confirm) {
+        ConfirmArchiveDeletion(summary, onDismiss = { confirm = false }) {
+            confirm = false
+            onClean(info, true)
+        }
+    }
+}
+
+@Composable
+private fun ConfirmArchiveDeletion(summary: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(localized("确认删除离线档案？", "Delete offline trips?")) },
+        text = {
+            val warning = localized(
+                "将永久删除该设备在本机的视频、报告、事件、轨迹和播放记录，不影响车机。此操作不可撤销。",
+                "Permanently delete local videos, reports, events, tracks and playback history. " +
+                    "This cannot be undone. The car is unaffected.",
+            )
+            Text("$summary\n$warning")
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(localized("取消", "Cancel")) }
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm) { Text(localized("确认删除", "Delete"), color = TripDanger) }
+        },
+    )
 }
 
 @Composable
@@ -906,7 +992,7 @@ private fun SegmentsTab(
         hasMore = false
         if (client == null) {
             // 离线模式：本机已下载的分段（录制时间来自 manifest 里的分段清单）
-            segments = archive.downloadedSegments(deviceId, route.routeId)
+            segments = withContext(Dispatchers.IO) { archive.downloadedSegments(deviceId, route.routeId) }
             if (segments.isEmpty()) {
                 error = localized(
                     "未连接车机，本机也没有保存过这段行程的视频",
@@ -959,8 +1045,9 @@ private fun SegmentsTab(
     }
 
     // 已下载集合只算一次（videoFile 每次都 listFiles，逐行调用在 100 段时会很慢）
-    val downloadedIds = remember(segments, downloading) {
-        archive.downloadedSegmentIds(deviceId, route.routeId)
+    var downloadedIds by remember { mutableStateOf(emptySet<String>()) }
+    LaunchedEffect(segments, downloading, reloadToken) {
+        downloadedIds = withContext(Dispatchers.IO) { archive.downloadedSegmentIds(deviceId, route.routeId) }
     }
     val visible = remember(segments, downloadedOnly, downloadedIds) {
         if (downloadedOnly) segments.filter { it.segmentId in downloadedIds } else segments
@@ -1102,9 +1189,16 @@ private fun SegmentsTab(
                                 modifier = Modifier
                                     .background(Color(0x22F87171), RoundedCornerShape(8.dp))
                                     .clickable {
-                                        archive.deleteVideo(deviceId, route.routeId, segment.segmentId)
-                                        notice = localized("已删除本地文件", "Deleted")
-                                        reloadToken++
+                                        scope.launch {
+                                            val deleted = withContext(Dispatchers.IO) {
+                                                runCatching {
+                                                    archive.deleteVideo(deviceId, route.routeId, segment.segmentId)
+                                                }.getOrDefault(false)
+                                            }
+                                            notice = if (deleted) localized("已删除本地文件", "Deleted")
+                                            else localized("本地文件删除失败", "Could not delete local file")
+                                            reloadToken++
+                                        }
                                     }
                                     .padding(horizontal = 9.dp, vertical = 3.dp),
                             )
@@ -1757,9 +1851,6 @@ private fun TripHeader(
     onBack: () -> Unit,
     onReload: (() -> Unit)? = null,
     showReload: Boolean = false,
-    onChangeAddress: (() -> Unit)? = null,
-    clearCacheLabel: String? = null,
-    onClearCache: (() -> Unit)? = null,
 ) {
     /*
      * 2026-11-29：改用共享的 AppPanelHeader。
@@ -1772,26 +1863,8 @@ private fun TripHeader(
         title = title,
         subtitle = subtitle.ifBlank { null },
         onBack = onBack,
+        backLabel = localized("‹ 返回", "‹ Back"),
         trailing = {
-            /*
-             * 连接信息做成**永远可点**的入口：连上以后车机换地址、或手动连错了一个网段，
-             * 唯一的补救路径就是回到连接页。只在报错时才给入口，等于逼用户先等一次失败。
-             */
-            if (clearCacheLabel != null && onClearCache != null) {
-                AppChip(
-                    label = clearCacheLabel,
-                    active = false,
-                    onClick = onClearCache,
-                )
-            }
-            if (onChangeAddress != null) {
-                AppChip(
-                    label = localized("换地址", "IP"),
-                    active = false,
-                    onClick = onChangeAddress,
-                    modifier = Modifier.testTag("trip-change-address"),
-                )
-            }
             if (showReload && onReload != null) {
                 AppChip(label = localized("刷新", "Reload"), active = true, onClick = onReload)
             }

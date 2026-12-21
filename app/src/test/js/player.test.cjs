@@ -5,35 +5,62 @@ const { test } = require('node:test');
 const vm = require('node:vm');
 
 const html = readFileSync(resolve(__dirname, '../../main/assets/amap2tesla_player.html'), 'utf8');
-const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+const scripts = Array.from(html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi), match => match[1]);
+const playerRevision = html.match(/const PLAYER_REVISION = '([^']+)'/)[1];
+const click = { preventDefault() {}, stopPropagation() {} };
 
 function player() {
   const nodes = new Map();
-  function element(id) {
-    if (!nodes.has(id)) nodes.set(id, {
-      style: {}, dataset: {}, classList: { toggle() {}, add() {}, remove() {} },
+  function createElement() {
+    const classes = new Set();
+    return {
+      style: {}, dataset: {}, children: [],
+      append(...items) { this.children.push(...items); },
+      appendChild(item) { this.children.push(item); },
+      replaceChildren(...items) { this.children = items; },
+      removeAttribute(name) { delete this[name]; },
+      classList: {
+        add(name) { classes.add(name); },
+        remove(name) { classes.delete(name); },
+        contains(name) { return classes.has(name); },
+        toggle(name, enabled) { enabled ? classes.add(name) : classes.delete(name); },
+      },
       handlers: {}, addEventListener(type, handler) { this.handlers[type] = handler; }, textContent: '',
-    });
+    };
+  }
+  function element(id) {
+    if (!nodes.has(id)) nodes.set(id, createElement());
     return nodes.get(id);
   }
   const requests = [];
+  const timers = new Map();
+  let nextTimer = 1;
+  function fireTimer(delay) {
+    const matches = [...timers].filter(([, timer]) => timer.delay === delay);
+    assert.equal(matches.length, 1);
+    const [id, timer] = matches[0];
+    timers.delete(id);
+    timer.callback();
+  }
   let health = {
     running: true, width: 1280, height: 720, frameSequence: 10,
     frameAgeMs: 50, fps: 20, displayId: 1, interactive: true,
-    playerRevision: '20261219-2',
+    playerRevision,
   };
   const storage = new Map();
   class Socket {
     static OPEN = 1;
     static CONNECTING = 0;
     static CLOSED = 3;
-    constructor() { this.readyState = 0; this.messages = []; }
-    addEventListener() {}
+    constructor() { this.readyState = 0; this.messages = []; this.handlers = {}; }
+    addEventListener(type, handler) { this.handlers[type] = handler; }
+    open() { this.readyState = Socket.OPEN; this.handlers.open(); }
+    close() { this.readyState = Socket.CLOSED; this.handlers.close(); }
     send(message) { this.messages.push(JSON.parse(message)); }
   }
   const context = vm.createContext({
     document: {
-      getElementById: element, body: element('body'),
+      getElementById: element, createElement, body: element('body'),
       documentElement: { clientWidth: 1280, clientHeight: 720 },
       addEventListener() {},
     },
@@ -45,14 +72,28 @@ function player() {
       removeItem: key => storage.delete(key),
     },
     WebSocket: Socket, console, URL, AbortController, performance: { now: () => 5000 },
-    setTimeout() {}, clearTimeout() {}, setInterval() {}, clearInterval() {},
+    requestAnimationFrame(callback) { callback(); },
+    setTimeout(callback, delay) {
+      const id = nextTimer++;
+      timers.set(id, { callback, delay });
+      return id;
+    },
+    clearTimeout(id) { timers.delete(id); }, setInterval() {}, clearInterval() {},
     fetch: async (url, options) => {
       requests.push({ url, options });
-      return { ok: true, json: async () => health };
+      const data = health;
+      return { ok: true, json: async () => data };
     },
   });
-  vm.runInContext(script, context);
-  return { context, nodes, requests, setHealth: value => { health = value; } };
+  for (const script of scripts) vm.runInContext(script, context);
+  return {
+    context, nodes, requests, timers, fireTimer,
+    socket: () => vm.runInContext('control', context),
+    poll(changes = {}) {
+      health = { ...health, ...changes };
+      return vm.runInContext('updateStats()', context);
+    },
+  };
 }
 
 test('player bootstrap reaches health polling without missing function references', async () => {
@@ -60,6 +101,16 @@ test('player bootstrap reaches health polling without missing function reference
   await vm.runInContext('updateStats()', app.context);
   assert.ok(app.requests.some(request => request.url.startsWith('/health')));
   assert.equal(app.nodes.get('status').style.display, 'none');
+});
+
+test('revision changes reload the player while preserving URL parameters', async () => {
+  const app = player();
+  const redirects = [];
+  app.context.location.href = 'http://localhost/?mode=lan';
+  app.context.location.replace = url => redirects.push(url);
+  await app.poll();
+  await app.poll({ playerRevision: 'next' });
+  assert.deepEqual(redirects, ['http://localhost/?mode=lan&v=next']);
 });
 
 test('collapsed dock is bottom-left and expands without forwarding a screen tap', () => {
@@ -77,11 +128,7 @@ test('collapsed dock is bottom-left and expands without forwarding a screen tap'
   assert.equal(stopped, 2);
 });
 
-test('player advertises permanently free access without a trial or membership offer', async () => {
-  const app = player();
-  await vm.runInContext('updateStats()', app.context);
-  assert.equal(app.nodes.get('promoBanner').style.display, 'flex');
-  assert.match(html, /本软件永久免费，所有功能不限时/);
+test('player has no trial or membership offer', () => {
   assert.doesNotMatch(html, /每天可试用|会员不限时/);
 });
 
@@ -89,8 +136,7 @@ test('fresh video hides overlay even before control opens; stopped service shows
   const app = player();
   await vm.runInContext('updateStats()', app.context);
   assert.equal(app.nodes.get('status').style.display, 'none');
-  app.setHealth({ running: false, frameSequence: 0, frameAgeMs: 10000 });
-  await vm.runInContext('updateStats()', app.context);
+  await app.poll({ running: false, frameSequence: 0, frameAgeMs: 10000 });
   assert.equal(app.nodes.get('status').style.display, 'block');
 });
 
@@ -106,25 +152,9 @@ test('viewport fallback sends actual visible dimensions using POST', async () =>
   }
 });
 
-test('default projection mode renders the standard browser presentation', async () => {
-  const app = player();
-  await vm.runInContext(`updateModePresentation({
-    running: true, width: 1280, height: 720, fps: 20
-  })`, app.context);
-  assert.equal(app.nodes.get('statusTitle').textContent, '特投屏');
-  assert.match(app.nodes.get('statusSubtitle').textContent, /悬浮小窗/);
-});
-
-test('projection modes do not render the top-right debug badge', () => {
-  const app = player();
-  for (const health of [
-    { running: true, width: 1280, height: 720, fps: 20 },
-    { running: true, interactive: false, fps: 20 },
-  ]) {
-    app.context.testHealth = health;
-    vm.runInContext('updateModePresentation(testHealth)', app.context);
-    assert.equal(app.nodes.has('sessionBadge'), false);
-  }
+test('standard player uses a native MJPEG image compatible with Intel browsers', () => {
+  assert.match(html, /<img id="screen" src="\/stream"/);
+  assert.match(html, /id="statusSubtitle">[^<]*悬浮小窗/);
   assert.doesNotMatch(html, /sessionBadge/);
 });
 
@@ -164,48 +194,122 @@ test('pointer capture failure does not prevent forwarding touch', () => {
   assert.equal(socket.messages[0].action, 0);
 });
 
-test('AirPlay browser is ready before a sender connects, and automatically shows new frames', async () => {
+test('healthy polls and control events cannot cancel or postpone an MJPEG retry', async () => {
   const app = player();
-  const health = {
-    running: true, interactive: false, waitingForSender: true,
-    receiverName: 'Test AirPlay', frameSequence: 0, frameAgeMs: -1,
-  };
-  app.setHealth(health);
-  await vm.runInContext('updateStats()', app.context);
-  assert.match(app.nodes.get('statusReason').textContent, /等待 AirPlay 设备连接/);
-  assert.match(app.nodes.get('statusSubtitle').textContent, /Test AirPlay/);
-  assert.equal(app.nodes.get('screen').style.visibility, 'hidden');
-  assert.equal(app.nodes.get('dockBar').style.display, 'none');
-  assert.equal(app.nodes.get('featureGrid').style.display, 'none');
-  assert.equal(vm.runInContext('retryReloadStream', app.context), false);
-
-  app.setHealth({ ...health, waitingForSender: false, frameSequence: 5, frameAgeMs: 20 });
-  await vm.runInContext('updateStats()', app.context);
-  assert.equal(app.nodes.get('status').style.display, 'none');
-  assert.equal(app.nodes.get('screen').style.visibility, 'visible');
-
-  app.setHealth({ ...health, frameSequence: 5 });
-  await vm.runInContext('updateStats()', app.context);
+  await app.poll();
+  const screen = app.nodes.get('screen');
+  screen.src = '/stream';
+  screen.handlers.error();
+  const [timer] = app.timers.keys();
+  await app.poll({ frameSequence: 11 });
+  app.socket().open();
+  screen.handlers.error();
+  app.socket().close();
+  await app.poll({ frameSequence: 12 });
   assert.equal(app.nodes.get('status').style.display, 'block');
-  assert.equal(app.nodes.get('screen').style.visibility, 'hidden');
-  assert.equal(vm.runInContext('streamHealthy', app.context), false);
-
-  app.setHealth({ ...health, waitingForSender: false, frameSequence: 6, frameAgeMs: 10 });
-  await vm.runInContext('updateStats()', app.context);
+  assert.ok(app.timers.has(timer));
+  assert.equal(screen.src, '/stream');
+  app.fireTimer(2000);
+  assert.match(screen.src, /^\/stream\?t=\d+$/);
+  await app.poll();
   assert.equal(app.nodes.get('status').style.display, 'none');
 });
 
-test('cleared or stale AirPlay frames cannot hide the waiting overlay', async () => {
+test('an actual image load can cancel a redundant retry', async () => {
   const app = player();
-  for (const frameAgeMs of [-1, 10001]) {
-    app.setHealth({
-      running: true, interactive: false, waitingForSender: false,
-      frameSequence: 50, frameAgeMs,
-    });
-    await vm.runInContext('updateStats()', app.context);
+  await app.poll();
+  const screen = app.nodes.get('screen');
+  screen.handlers.error();
+  screen.handlers.load();
+  assert.equal(app.timers.size, 0);
+  assert.equal(app.nodes.get('status').style.display, 'none');
+});
+
+test('manual reconnect replaces a stuck socket and immediately reloads MJPEG only once', async () => {
+  const app = player();
+  await app.poll();
+  const previous = app.socket();
+  const screen = app.nodes.get('screen');
+  screen.src = '/stream';
+  screen.handlers.error();
+  const requestCount = app.requests.length;
+  app.nodes.get('reconnectBtn').handlers.click(click);
+  assert.equal(previous.readyState, app.context.WebSocket.CLOSED);
+  assert.notEqual(app.socket(), previous);
+  assert.equal(app.timers.size, 0);
+  assert.match(screen.src, /^\/stream\?t=\d+$/);
+  assert.equal(app.requests.length, requestCount + 1);
+  assert.match(app.requests.at(-1).url, /^\/health/);
+});
+
+test('cleared and stale frames keep the waiting overlay until fresh frames arrive', async () => {
+  const app = player();
+  for (const frameAgeMs of [-1, 10000]) {
+    await app.poll({ frameAgeMs });
     assert.equal(app.nodes.get('status').style.display, 'block');
-    assert.equal(app.nodes.get('screen').style.visibility, 'hidden');
   }
+  await app.poll({ frameAgeMs: 10 });
+  assert.equal(app.nodes.get('status').style.display, 'none');
+});
+
+test('task rows survive identical health data and reflect main, PiP, label and list changes', async () => {
+  const app = player();
+  const drawer = app.nodes.get('appDrawerBody');
+  const apps = [{ packageName: 'map', displayName: '地图', installed: true }];
+  await app.poll({ recentPackages: ['map', 'music'], currentPackage: 'map', apps });
+  app.nodes.get('dockTasksBtn').handlers.click(click);
+  const first = drawer.children[0];
+  await app.poll({ recentPackages: ['map', 'music'], apps: [{ ...apps[0] }], fps: 25 });
+  assert.equal(drawer.children[0], first);
+  const meta = index => drawer.children[index].children[0].children;
+  await app.poll({ currentPackage: 'music' });
+  assert.equal(meta(1)[2].textContent, '主屏');
+  await app.poll({ pipDisplayId: 2, pipPackage: 'map' });
+  assert.equal(meta(0)[2].textContent, '小窗');
+  await app.poll({ apps: [{ ...apps[0], displayName: '导航' }] });
+  assert.equal(meta(0)[1].textContent, '导航');
+  await app.poll({ recentPackages: ['news', 'map', 'music'] });
+  assert.equal(meta(0)[1].textContent, 'news');
+});
+
+test('notifications deduplicate, dismiss, time out and hide immediately when cleared', async () => {
+  const app = player();
+  const notification = { id: 1, appName: '导航', title: '提醒', text: '到达' };
+  const visible = () => app.nodes.get('notifBanner').classList.contains('visible');
+  await app.poll({ notification });
+  assert.ok(visible());
+  assert.equal(app.nodes.get('notifTitle').textContent, '提醒');
+  assert.equal(app.nodes.get('notifText').textContent, '到达');
+  app.nodes.get('notifClose').handlers.click(click);
+  await app.poll();
+  assert.ok(!visible());
+  await app.poll({ notification: { id: 2 } });
+  assert.ok(visible());
+  app.fireTimer(6000);
+  await app.poll();
+  assert.ok(!visible());
+  await app.poll({ notification: { id: 3 } });
+  assert.ok(visible());
+  await app.poll({ notification: undefined });
+  assert.ok(!visible());
+  assert.equal(app.timers.size, 0);
+});
+
+test('notification taps launch only advertised installed apps', async () => {
+  const app = player();
+  await app.poll({ apps: [
+    { packageName: 'map', installed: true },
+    { packageName: 'music', installed: false },
+  ] });
+  const socket = app.socket();
+  socket.open();
+  socket.messages.length = 0;
+  for (const [id, packageName] of [[1, 'missing'], [2, 'music'], [3, 'map']]) {
+    await app.poll({ notification: { id, packageName } });
+    app.nodes.get('notifBody').handlers.click(click);
+    assert.ok(!app.nodes.get('notifBanner').classList.contains('visible'));
+  }
+  assert.deepEqual(socket.messages, [{ type: 'launchApp', packageName: 'map' }]);
 });
 
 test('late audio response cannot attach after playback was stopped', async () => {

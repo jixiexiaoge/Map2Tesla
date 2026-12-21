@@ -4,8 +4,11 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.net.wifi.WifiManager
 import android.os.Build
@@ -15,6 +18,7 @@ import android.os.SystemClock
 import android.util.Log
 import android.view.KeyEvent
 import android.view.MotionEvent
+import androidx.core.content.ContextCompat
 import com.navipilot.amap2tesla.ConnectionMode
 import com.navipilot.amap2tesla.MapProjectionTarget
 import com.navipilot.amap2tesla.ProjectionState
@@ -64,6 +68,17 @@ enum class SwipeDirection(
 }
 
 class ProjectionService : Service() {
+    private val slotPrefs by lazy { getSharedPreferences("custom_projection_apps", Context.MODE_PRIVATE) }
+    private val appCacheLock = Any()
+    private var cachedApps: String? = null
+    private val slotListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+        synchronized(appCacheLock) { cachedApps = null }
+    }
+    private val packageReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            synchronized(appCacheLock) { cachedApps = null }
+        }
+    }
     private val frameStore = LatestFrameStore()
     private val pipFrameStore = LatestFrameStore()
     private val pipelineExecutor: ExecutorService =
@@ -160,6 +175,7 @@ class ProjectionService : Service() {
         displayWatchdog = null
         displayId = null
         ProjectionState.displayId = null
+        CarNotificationStore.clear()
         runCatching { encoder?.close() }
         encoder = null
         teardownPipDisplay(remote = null)
@@ -174,6 +190,13 @@ class ProjectionService : Service() {
         destroyed = false
         createNotificationChannel()
         startForeground(NOTIFICATION_ID, buildNotification("正在准备增强投屏"))
+        slotPrefs.registerOnSharedPreferenceChangeListener(slotListener)
+        ContextCompat.registerReceiver(this, packageReceiver, IntentFilter().apply {
+            addAction(Intent.ACTION_PACKAGE_ADDED)
+            addAction(Intent.ACTION_PACKAGE_REMOVED)
+            addAction(Intent.ACTION_PACKAGE_CHANGED)
+            addDataScheme("package")
+        }, ContextCompat.RECEIVER_NOT_EXPORTED)
         wakeLock = (getSystemService(PowerManager::class.java))
             ?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "$packageName:projection")
             ?.apply { setReferenceCounted(false) }
@@ -258,6 +281,9 @@ class ProjectionService : Service() {
 
     override fun onDestroy() {
         destroyed = true
+        CarNotificationStore.clear()
+        slotPrefs.unregisterOnSharedPreferenceChangeListener(slotListener)
+        unregisterReceiver(packageReceiver)
         if (activeInstance?.get() === this) {
             activeInstance = null
         }
@@ -536,7 +562,9 @@ class ProjectionService : Service() {
                                 interactive = true,
                                 currentPackageName = projectionPackageName,
                                 currentActivityClassName = projectionActivityClassName,
-                                appsJson = buildProjectionAppsJson(),
+                                appsJson = synchronized(appCacheLock) {
+                                    cachedApps ?: buildProjectionAppsJson().also { cachedApps = it }
+                                },
                                 pipDisplayId = pipDisplayId,
                                 pipPackageName = pipPackageName,
                                 pipWidth = if (pipDisplayId != null) pipDisplayWidth() else 0,
@@ -596,6 +624,7 @@ class ProjectionService : Service() {
         val previousMainId = displayId
         displayId = null
         ProjectionState.displayId = null
+        CarNotificationStore.clear()
         if (previousMainId != null) {
             runCatching { remote.releaseDisplay(previousMainId) }
         }
@@ -621,6 +650,7 @@ class ProjectionService : Service() {
             if (newDisplayId < 0) error("系统未能创建虚拟 Display")
 
             ProjectionState.status = "正在虚拟屏中启动${projectionDisplayName}"
+            ProjectionState.densityDpi = DISPLAY_DENSITY_DPI
             applySlotDensity(remote, newDisplayId, projectionPackageName)
             if (!launchProjectionTarget(remote, newDisplayId)) {
                 val detail = runCatching { remote.lastLaunchError }.getOrNull()?.takeIf { it.isNotBlank() }
@@ -633,18 +663,12 @@ class ProjectionService : Service() {
                 error(msg)
             }
 
-            if (CarNotificationStore.isEnabled(this)) {
-                val listenerComp = "$packageName/${CarNotificationListenerService::class.java.name}"
-                runCatching { remote.setNotificationListenerEnabled(listenerComp, true) }
-            }
-
             val oldEncoder = encoder
             encoder = newEncoder
             displayId = newDisplayId
             ProjectionState.displayId = newDisplayId
             ProjectionState.width = width
             ProjectionState.height = height
-            ProjectionState.densityDpi = DISPLAY_DENSITY_DPI
             ProjectionState.targetFps = DISPLAY_FPS
             runCatching { oldEncoder?.close() }
             displaySleeping = false
@@ -748,6 +772,7 @@ class ProjectionService : Service() {
                 val activeDisplayId = displayId
                 displayId = null
                 ProjectionState.displayId = null
+                CarNotificationStore.clear()
                 if (activeDisplayId != null) {
                     runCatching { remote.releaseDisplay(activeDisplayId) }.onFailure { error ->
                         Log.w(TAG, "Idle sleep releaseDisplay failed", error)
@@ -851,7 +876,7 @@ class ProjectionService : Service() {
         targetDisplayId: Int,
         packageName: String,
     ) {
-        val prefs = getSharedPreferences("custom_projection_apps", Context.MODE_PRIVATE)
+        val prefs = slotPrefs
         var targetDpi = DISPLAY_DENSITY_DPI
         for (slotIndex in 0 until 6) {
             val slotPkg = prefs.getString("slot_${slotIndex}_package", null)
@@ -863,9 +888,13 @@ class ProjectionService : Service() {
                 break
             }
         }
+        if (ProjectionState.densityDpi == targetDpi) return
         runCatching {
-            remote.setDisplayDensity(targetDisplayId, targetDpi)
-            ProjectionState.densityDpi = targetDpi
+            if (remote.setDisplayDensity(targetDisplayId, targetDpi)) {
+                ProjectionState.densityDpi = targetDpi
+            } else {
+                Log.w(TAG, "Display rejected $targetDpi dpi for $packageName")
+            }
         }.onFailure { error ->
             Log.w(TAG, "Could not apply density $targetDpi for $packageName", error)
         }
@@ -919,6 +948,7 @@ class ProjectionService : Service() {
                 Log.e(TAG, "Could not launch $packageName", error)
             }.getOrDefault(false)
             if (!launched) {
+                applySlotDensity(remote, targetDisplayId, previousPackage)
                 val detail = runCatching { remote.lastLaunchError }.getOrNull()?.takeIf { it.isNotBlank() }
                 if (detail != null) {
                     ProjectionState.status = "切换 $packageName 失败：$detail"
@@ -1012,7 +1042,7 @@ class ProjectionService : Service() {
 
     private fun buildProjectionAppsJson(): String {
         val array = org.json.JSONArray()
-        val prefs = getSharedPreferences("custom_projection_apps", Context.MODE_PRIVATE)
+        val prefs = slotPrefs
         for (slotIndex in 0 until 6) {
             val pkg = prefs.getString("slot_${slotIndex}_package", null)?.takeIf { it.isNotBlank() }
             if (pkg != null) {
@@ -1165,61 +1195,79 @@ class ProjectionService : Service() {
     private fun pipDisplayHeight(): Int =
         if (pipLandscape) PIP_DISPLAY_WIDTH else PIP_DISPLAY_HEIGHT
 
+    private data class Layout(
+        val remote: IPrivilegedDisplayService,
+        val mainId: Int,
+        val pipId: Int,
+        val main: DisplayApp,
+        val pip: DisplayApp,
+    )
+
+    private fun currentLayout(): Layout? {
+        val remote = privileged
+        val mainId = displayId
+        val pipId = pipDisplayId
+        val pipPkg = pipPackageName
+        if (remote == null || mainId == null) return null
+        return if (pipId == null || pipPkg == null) null else Layout(
+            remote,
+            mainId,
+            pipId,
+            DisplayApp(projectionPackageName, projectionActivityClassName),
+            DisplayApp(pipPkg, pipActivityClassName),
+        )
+    }
+
     private fun swapMainAndPip(): Boolean {
         if (destroyed || pipExecutor.isShutdown) return false
-        val mainDisplayId = displayId ?: return false
-        val currentPipDisplayId = pipDisplayId ?: return false
-        val currentPipPkg = pipPackageName ?: return false
-        val currentPipActivity = pipActivityClassName
-        val currentMainPkg = projectionPackageName
-        val currentMainActivity = projectionActivityClassName
-        val activeRemote = privileged ?: return false
+        val layout = currentLayout() ?: return false
         return try {
             pipExecutor.execute {
-                synchronized(pipLock) {
-                    if (destroyed) return@synchronized
-                    val remote = privileged ?: activeRemote
-                    val mainOk = runCatching {
-                        if (currentPipActivity == null) {
-                            remote.launchPackage(mainDisplayId, currentPipPkg)
-                        } else {
-                            remote.launchActivity(mainDisplayId, currentPipPkg, currentPipActivity)
-                        }
-                    }.onFailure { error ->
-                        Log.e(TAG, "Swap failed launching $currentPipPkg on main display", error)
-                    }.getOrDefault(false)
-                    val pipOk = runCatching {
-                        if (currentMainActivity == null) {
-                            remote.launchPackage(currentPipDisplayId, currentMainPkg)
-                        } else {
-                            remote.launchActivity(currentPipDisplayId, currentMainPkg, currentMainActivity)
-                        }
-                    }.onFailure { error ->
-                        Log.e(TAG, "Swap failed launching $currentMainPkg on PiP display", error)
-                    }.getOrDefault(false)
-                    if (mainOk) {
-                        projectionPackageName = currentPipPkg
-                        projectionActivityClassName = currentPipActivity
-                        projectionDisplayName = resolveDisplayName(currentPipPkg)
-                        ProjectionState.currentPackageName = currentPipPkg
-                        ProjectionState.currentActivityClassName = currentPipActivity
-                        encoder?.notifyActivity()
+                synchronized(packageSwitchLock) {
+                    synchronized(pipLock) {
+                        if (!destroyed && layout == currentLayout()) performSwap(layout)
                     }
-                    if (pipOk) {
-                        pipPackageName = currentMainPkg
-                        pipActivityClassName = currentMainActivity
-                        ProjectionState.pipPackageName = currentMainPkg
-                        pipEncoder?.notifyActivity()
-                    }
-                    Log.i(
-                        TAG,
-                        "Swapped main($currentMainPkg) <-> pip($currentPipPkg): mainOk=$mainOk pipOk=$pipOk",
-                    )
                 }
             }
             true
         } catch (_: RejectedExecutionException) {
             false
+        }
+    }
+
+    private fun performSwap(layout: Layout) {
+        val remote = layout.remote
+        val mainId = layout.mainId
+        val main = layout.main
+        val pip = layout.pip
+        displayWatchdog?.shutdownNow()
+        try {
+            val swapped = swapDisplays(main, pip) { onMain, app ->
+                val id = if (onMain) mainId else layout.pipId
+                runCatching {
+                    if (onMain) applySlotDensity(remote, id, app.pkg)
+                    app.activity?.let { remote.launchActivity(id, app.pkg, it) }
+                        ?: remote.launchPackage(id, app.pkg)
+                }.onFailure { Log.e(TAG, "Swap failed on display $id", it) }.getOrDefault(false)
+            }
+            if (destroyed || currentLayout() != layout) return
+            if (swapped) {
+                projectionPackageName = pip.pkg
+                projectionActivityClassName = pip.activity
+                projectionDisplayName = resolveDisplayName(pip.pkg)
+                ProjectionState.currentPackageName = pip.pkg
+                ProjectionState.currentActivityClassName = pip.activity
+                pipPackageName = main.pkg
+                pipActivityClassName = main.activity
+                ProjectionState.pipPackageName = main.pkg
+                ProjectionState.status = "主副屏已交换"
+                encoder?.notifyActivity()
+                pipEncoder?.notifyActivity()
+            } else {
+                ProjectionState.status = "主副屏交换失败，正在恢复原布局"
+            }
+        } finally {
+            if (!destroyed && privileged === remote && displayId == mainId) startDisplayWatchdog(mainId, remote)
         }
     }
 
@@ -1319,11 +1367,6 @@ class ProjectionService : Service() {
                 {
                     if (!destroyed) {
                         Log.i(TAG, "Auto-stopping projection after Bluetooth disconnect grace period")
-                        if (BluetoothAutoStartPrefs.load(applicationContext).syncPilotService) {
-                            runCatching {
-                                com.jixiexiaoge.drivingassist.pilot.PilotForegroundService.stop(applicationContext)
-                            }
-                        }
                         finalStatus = "车机蓝牙已断开，已自动停止"
                         stopSelf()
                     }
@@ -1536,10 +1579,6 @@ class ProjectionService : Service() {
         ) {
             ConnectionMode.save(context, mode)
             MapProjectionTarget.save(context, target)
-            ProjectionState.running = true
-            ProjectionState.status = "正在启动服务"
-            ProjectionState.currentPackageName = targetPackageName
-            ProjectionState.currentActivityClassName = targetActivityClassName
             context.startForegroundService(
                 Intent(context, ProjectionService::class.java)
                     .setAction(ACTION_START)
@@ -1551,6 +1590,10 @@ class ProjectionService : Service() {
                     .putExtra(EXTRA_DISPLAY_WIDTH, displayWidth)
                     .putExtra(EXTRA_DISPLAY_HEIGHT, displayHeight)
             )
+            ProjectionState.running = true
+            ProjectionState.status = "正在启动服务"
+            ProjectionState.currentPackageName = targetPackageName
+            ProjectionState.currentActivityClassName = targetActivityClassName
         }
 
         fun stop(context: Context) {
@@ -1564,4 +1607,14 @@ private fun Throwable.rootMessage(): String {
     var current: Throwable = this
     while (current.cause != null) current = current.cause!!
     return current.message ?: current.javaClass.simpleName
+}
+
+internal data class DisplayApp(val pkg: String, val activity: String?)
+
+internal fun swapDisplays(main: DisplayApp, pip: DisplayApp, launch: (Boolean, DisplayApp) -> Boolean): Boolean {
+    if (launch(true, pip) && launch(false, main)) return true
+    // Even a failed vendor launch can have moved an existing task.
+    launch(true, main)
+    launch(false, pip)
+    return false
 }

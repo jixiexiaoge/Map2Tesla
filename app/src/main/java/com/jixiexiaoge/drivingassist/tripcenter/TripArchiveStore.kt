@@ -7,6 +7,19 @@ import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import java.io.File
 import java.io.InputStream
+import java.io.IOException
+import java.nio.file.Files
+
+internal data class TripArchiveInfo(
+    val deviceId: String,
+    val routeCount: Int,
+    val bytes: Long,
+    val temporaryBytes: Long,
+    val temporaryCount: Int,
+)
+
+internal fun List<TripArchiveInfo>.selectArchive(preferred: String): TripArchiveInfo? =
+    firstOrNull { it.deviceId == preferred } ?: firstOrNull()
 
 /**
  * 行程中心的本地档案（2026-11-27）。
@@ -31,8 +44,8 @@ import java.io.InputStream
  *
  * ## 三个键规则（报告 §3.3 明确要求）
  *
- * 1. **本地键 = App 设备标识 + route + segment，绝不拿 IP 当身份** ——
- *    车机 IP 每次热点重连都可能变，用 IP 做目录名第二天就打不开自己的档案；
+ * 1. **本地键 = 连接时确定的设备目录 + route + segment**。当前沿用 IP 目录，
+ *    地址改变后，旧目录仍可从离线设备列表选择；
  * 2. **播放位置存这里，不读车端 `/read-state`** —— 车端那个只有"最近分段"、没有秒数；
  * 3. **只有真的存过的才认**：报告/事件没缓存就明确告诉用户"未缓存"，
  *    不能因为"在线能看"就假装离线可查。
@@ -64,12 +77,19 @@ internal class TripArchiveStore(private val root: File) {
 
         /** `..` / `.` / 空串统一落成这个名字，杜绝 File(root, "..") 跳出归档根目录。 */
         private const val INVALID_NAME = "_invalid_"
+
+        private val writing = mutableSetOf<File>()
+        private val cleaning = mutableSetOf<File>()
     }
 
     // ── 路径 ───────────────────────────────────────────────────────────
 
     private fun routeDir(deviceId: String, routeId: String): File =
         File(File(root, sanitize(deviceId)), sanitize(routeId))
+
+    private fun startWriting(file: File) = synchronized(writing) {
+        if (cleaning.any { file.startsWith(it) } || !writing.add(file)) throw IOException("档案正在使用")
+    }
 
     private fun manifestFile(deviceId: String, routeId: String): File =
         File(routeDir(deviceId, routeId), "manifest.json")
@@ -100,7 +120,7 @@ internal class TripArchiveStore(private val root: File) {
         if (!dir.isDirectory) return null
         // 扩展名不固定（可能是 .ts 也可能是 .mp4，取决于车端给什么）
         return dir.listFiles()?.firstOrNull {
-            it.isFile && !it.name.endsWith(".part") &&
+            it.isFile && !it.isTemporary() &&
                 it.name.startsWith("seg_${sanitize(segmentId)}.")
         }
     }
@@ -137,6 +157,7 @@ internal class TripArchiveStore(private val root: File) {
         val target = File(dir, "seg_${sanitize(segmentId)}.$extension")
         val temp = File(dir, "${target.name}.part")
         var total = 0L
+        startWriting(temp)
         try {
             temp.outputStream().use { out ->
                 val buffer = ByteArray(64 * 1024)
@@ -170,13 +191,15 @@ internal class TripArchiveStore(private val root: File) {
         } catch (error: Throwable) {
             temp.delete()
             throw error
+        } finally {
+            synchronized(writing) { writing.remove(temp) }
         }
     }
 
     fun deleteVideo(deviceId: String, routeId: String, segmentId: String): Boolean {
-        // 旁路 HUD 跟着视频走：视频删了、轨迹留着只会让离线目录越攒越多孤儿文件
-        hudFile(deviceId, routeId, segmentId).delete()
-        return videoFile(deviceId, routeId, segmentId)?.delete() ?: false
+        if (videoFile(deviceId, routeId, segmentId)?.delete() != true) return false
+        val hud = hudFile(deviceId, routeId, segmentId)
+        return !hud.exists() || hud.delete()
     }
 
     /** 这条行程已占用的字节数（含视频与 JSON）。 */
@@ -193,13 +216,75 @@ internal class TripArchiveStore(private val root: File) {
         return dir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
     }
 
-    /** 一键清理当前设备的本地行程缓存（视频、报告与轨迹），返回释放字节数。 */
-    fun clearDeviceCache(deviceId: String): Long {
-        val dir = File(root, sanitize(deviceId))
-        if (!dir.isDirectory) return 0L
-        val freed = totalCacheBytes(deviceId)
-        dir.deleteRecursively()
-        return freed
+    private fun File.isTemporary() = name.endsWith(".part") || name.endsWith(".tmp")
+
+    private fun File.checkedChildren(): List<File> {
+        val children = listFiles() ?: throw IOException("无法读取目录：$name")
+        if (children.any { Files.isSymbolicLink(it.toPath()) }) throw IOException("目录含链接：$name")
+        return children.toList()
+    }
+
+    /** 也列出仅有中断下载或缺失 manifest 的目录，以便离线管理。 */
+    fun archivedDevices(): List<TripArchiveInfo> {
+        if (!root.exists()) return emptyList()
+        return root.checkedChildren().filter { it.isDirectory && it.name == sanitize(it.name) }
+            .mapNotNull { dir ->
+                val files = archiveFiles(dir)
+                if (files.isEmpty()) null else inventory(dir, files)
+            }.sortedBy { it.deviceId }
+    }
+
+    private fun archiveFiles(dir: File): List<File> = dir.checkedChildren().flatMap { entry ->
+        if (entry.isDirectory) archiveFiles(entry) else listOf(entry)
+    }
+
+    private fun inventory(dir: File, files: List<File>): TripArchiveInfo {
+        val temporary = files.filter { it.isTemporary() }
+        return TripArchiveInfo(
+            deviceId = dir.name,
+            routeCount = files.filterNot { it.isTemporary() }.mapNotNull { file ->
+                file.relativeTo(dir).takeIf { it.parent != null }?.path?.substringBefore(File.separatorChar)
+            }.distinct().size,
+            bytes = files.sumOf { it.length() },
+            temporaryBytes = temporary.sumOf { it.length() },
+            temporaryCount = temporary.size,
+        )
+    }
+
+    /** 不按旧统计值报成功：任何文件删除失败都抛错，由调用方重新读取实际余量。 */
+    fun cleanTemporaryFiles(deviceId: String): Long = clean(deviceId, confirmed = null)
+
+    fun deleteOfflineArchive(confirmed: TripArchiveInfo): Long = clean(confirmed.deviceId, confirmed)
+
+    private fun beginCleanup(deviceId: String): File {
+        require(deviceId == sanitize(deviceId))
+        val dir = File(root, deviceId)
+        if (!dir.isDirectory || Files.isSymbolicLink(dir.toPath())) throw IOException("设备目录不可用")
+        synchronized(writing) {
+            if (writing.any { it.startsWith(dir) } || !cleaning.add(dir)) throw IOException("档案正在使用，请稍后重试")
+        }
+        return dir
+    }
+
+    private fun clean(deviceId: String, confirmed: TripArchiveInfo?): Long {
+        val dir = beginCleanup(deviceId)
+        try {
+            val files = archiveFiles(dir)
+            if (confirmed != null && inventory(dir, files) != confirmed) throw IOException("档案已变化，请刷新后重试")
+            val targets = if (confirmed == null) files.filter { it.isTemporary() } else files
+            val freed = targets.sumOf { file ->
+                val size = file.length()
+                Files.delete(file.toPath())
+                size
+            }
+            if (confirmed != null) {
+                // 仅移除空目录，扫描后新写入的文件绝不能被递归删除。
+                dir.walkBottomUp().filter { it.isDirectory }.forEach { Files.delete(it.toPath()) }
+            }
+            return freed
+        } finally {
+            synchronized(writing) { cleaning.remove(dir) }
+        }
     }
 
     // ── 回放 HUD 轨迹（2026-11-29） ────────────────────────────────────
@@ -462,7 +547,7 @@ internal class TripArchiveStore(private val root: File) {
         if (!dir.isDirectory) return emptyList()
         val meta = readSegments(deviceId, routeId).associateBy { it.segmentId }
         return dir.listFiles().orEmpty()
-            .filter { it.isFile && it.name.startsWith("seg_") && !it.name.endsWith(".part") }
+            .filter { it.isFile && it.name.startsWith("seg_") && !it.isTemporary() }
             .map { file ->
                 val id = file.name.removePrefix("seg_").substringBeforeLast('.')
                 val known = meta[id]
@@ -486,7 +571,7 @@ internal class TripArchiveStore(private val root: File) {
         val dir = routeDir(deviceId, routeId)
         if (!dir.isDirectory) return emptySet()
         return dir.listFiles().orEmpty()
-            .filter { it.isFile && it.name.startsWith("seg_") && !it.name.endsWith(".part") }
+            .filter { it.isFile && it.name.startsWith("seg_") && !it.isTemporary() }
             .map { it.name.removePrefix("seg_").substringBeforeLast('.') }
             .toSet()
     }
@@ -515,12 +600,17 @@ internal class TripArchiveStore(private val root: File) {
     private fun JsonObject.longOrNull(key: String): Long? =
         get(key)?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isNumber }?.asLong
 
-    /** 本机所有已建档的行程（离线列表用）。 */
+    /** 下载完成但尚未来得及写 manifest 的视频和单独缓存的报告也可离线打开。 */
     fun archivedRoutes(deviceId: String): List<String> {
         val dir = File(root, sanitize(deviceId))
         if (!dir.isDirectory) return emptyList()
         return dir.listFiles()
-            ?.filter { it.isDirectory && manifestFile(deviceId, it.name).isFile }
+            ?.filter { route ->
+                route.isDirectory && route.listFiles()?.any {
+                    it.isFile && !it.isTemporary() &&
+                        (it.name in setOf("manifest.json", "report.json", "events.json") || it.name.startsWith("seg_"))
+                } == true
+            }
             ?.map { it.name }
             .orEmpty()
     }
@@ -529,7 +619,7 @@ internal class TripArchiveStore(private val root: File) {
     fun downloadedCount(deviceId: String, routeId: String): Int {
         val dir = routeDir(deviceId, routeId)
         if (!dir.isDirectory) return 0
-        return dir.listFiles()?.count { it.isFile && it.name.startsWith("seg_") && !it.name.endsWith(".part") } ?: 0
+        return dir.listFiles()?.count { it.isFile && it.name.startsWith("seg_") && !it.isTemporary() } ?: 0
     }
 
     /**
@@ -578,11 +668,16 @@ internal class TripArchiveStore(private val root: File) {
     private fun File.writeTextSafely(text: String) {
         parentFile?.let { if (!it.isDirectory) it.mkdirs() }
         val temp = File(parentFile, "$name.part")
-        temp.writeText(text)
-        if (exists()) delete()
-        if (!temp.renameTo(this)) {
-            temp.copyTo(this, overwrite = true)
-            temp.delete()
+        startWriting(temp)
+        try {
+            temp.writeText(text)
+            if (exists()) delete()
+            if (!temp.renameTo(this)) {
+                temp.copyTo(this, overwrite = true)
+                temp.delete()
+            }
+        } finally {
+            synchronized(writing) { writing.remove(temp) }
         }
     }
 }

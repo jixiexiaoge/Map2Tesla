@@ -127,15 +127,11 @@ internal fun PilotPage(
         }
     }
 
-    val dataReady = state.amapFresh || state.tencentFresh
+    val dataReady = state.activeMapSource != null && state.lastNavDataAgeMs != null
     val modeTitle = when (state.activeMapSource) {
         RunMode.AMAP -> tr("高德模式", "Amap Mode")
         RunMode.TENCENT -> tr("腾讯模式", "Tencent Mode")
-        null -> when (state.mapPreference) {
-            PilotMapPreference.AMAP -> tr("高德模式", "Amap Mode")
-            PilotMapPreference.TENCENT -> tr("腾讯模式", "Tencent Mode")
-            PilotMapPreference.AUTO -> tr("未启动导航", "Navigation Inactive")
-        }
+        null -> tr("未启动导航", "Navigation Inactive")
     }
     val prefChipLabel = when (state.mapPreference) {
         PilotMapPreference.AUTO -> tr("自动 ▾", "Auto ▾")
@@ -240,7 +236,7 @@ internal fun PilotPage(
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        text = if (dataReady) tr("已获取到数据", "Data Received") else tr("未获取到数据", "No Data"),
+                        text = if (dataReady) tr("地图数据新鲜", "Map fresh") else tr("暂无地图数据", "No map data"),
                         color = if (dataReady) MinimalSuccess else MinimalSecondaryInk,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,

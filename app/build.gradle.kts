@@ -36,6 +36,7 @@ if (localMfiTestIdentityDir != null) {
 detekt {
     buildUponDefaultConfig = true
     allRules = false
+    baseline = file("detekt-baseline.xml")
     config.setFrom(files("$rootDir/config/detekt/detekt-config.yml"))
 }
 
@@ -57,8 +58,8 @@ android {
         applicationId = "com.jixiexiaoge.map2tesla"
         minSdk = 29
         targetSdk = 35
-        versionCode = 26122102
-        versionName = "8.3"
+        versionCode = 26122103
+        versionName = "8.4"
         resourceConfigurations += listOf("zh", "en")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

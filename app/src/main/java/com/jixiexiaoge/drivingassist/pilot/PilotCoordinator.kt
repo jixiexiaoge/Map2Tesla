@@ -13,11 +13,11 @@ import com.jixiexiaoge.drivingassist.CarrotManFields
 import com.jixiexiaoge.drivingassist.CarrotParamClient
 import com.jixiexiaoge.drivingassist.LocationSensorManager
 import com.jixiexiaoge.drivingassist.NetworkManager
-import com.jixiexiaoge.drivingassist.SmartSpeedInput
 import com.jixiexiaoge.drivingassist.SmartSpeedLimiter
 import com.jixiexiaoge.drivingassist.data.CarrotDestinationClient
 import com.jixiexiaoge.drivingassist.data.CarrotWsClient
 import com.jixiexiaoge.drivingassist.data.CommaConnectionDisplay
+import com.jixiexiaoge.drivingassist.data.CompactTelemetry
 import com.jixiexiaoge.drivingassist.data.ConnectionState
 import com.jixiexiaoge.drivingassist.data.DashboardSnapshot
 import com.jixiexiaoge.drivingassist.data.DashboardStore
@@ -36,7 +36,6 @@ import com.jixiexiaoge.drivingassist.tencentcar.TencentCarNavCommand
 import com.jixiexiaoge.drivingassist.tencentcar.TencentCarReceiver
 import com.jixiexiaoge.drivingassist.tencentcar.TencentNaviBridge
 import com.jixiexiaoge.drivingassist.tencentcar.logcat.EngineLogProbe
-import com.navipilot.amap2tesla.MapProjectionTarget
 import com.navipilot.amap2tesla.ProjectionState
 import com.navipilot.amap2tesla.projection.PilotMapPreference
 import com.navipilot.amap2tesla.projection.RunMode
@@ -59,15 +58,12 @@ internal data class PilotUiState(
     val running: Boolean = false,
     val mapPreference: PilotMapPreference = PilotMapPreference.AUTO,
     val activeMapSource: RunMode? = null,
-    val amapFresh: Boolean = false,
-    val tencentFresh: Boolean = false,
     val lastNavDataAgeMs: Long? = null,
     val currentRoadName: String = "",
     val nextRoadName: String = "",
     val turnDistanceMeters: Int = 0,
     val turnIcon: Int = -1,
     val destinationName: String = "",
-    val isNavigating: Boolean = false,
     val deviceIp: String? = null,
     val manualDeviceIp: String = "",
     val ws7000Connected: Boolean = false,
@@ -100,7 +96,6 @@ internal data class PilotUiState(
  */
 object PilotCoordinator {
     private const val TAG = "PilotCoordinator"
-    private const val DATA_FRESH_TTL_MS = 15_000L
     private const val LOOP_INTERVAL_MS = 500L
     private const val PREFS_PILOT = "navipilot_pilot_prefs"
     private const val KEY_MANUAL_IP = "manual_device_ip"
@@ -108,16 +103,15 @@ object PilotCoordinator {
     private const val KEY_SMART_RAMP = "smart_speed_ramp"
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private val carrotManFields = mutableStateOf(CarrotManFields())
-    private val naviSources = NaviSourceTracker()
+    private var carrotManFields = mutableStateOf(CarrotManFields())
+    private var naviSources = NaviSourceTracker()
 
     private val _uiState = MutableStateFlow(PilotUiState())
     internal val uiState: StateFlow<PilotUiState> = _uiState.asStateFlow()
 
     @Volatile private var appContext: Context? = null
     @Volatile private var started = false
-    @Volatile private var lastAmapDataMs = 0L
-    @Volatile private var lastTencentDataMs = 0L
+    @Volatile private var tencentDestination = ""
     @Volatile private var activeSource: RunMode? = null
     @Volatile private var mapPreference: PilotMapPreference = PilotMapPreference.AUTO
     @Volatile private var connectedHost: String? = null
@@ -125,8 +119,7 @@ object PilotCoordinator {
     @Volatile private var autoOvertakeEnabled = false
     @Volatile private var smartSpeedEnabled = false
     @Volatile private var smartSpeedRampEnabled = true
-    @Volatile private var lastSmartTargetKph: Int? = null
-    @Volatile private var lastSmartReason: String = ""
+    private var policyResetMs = Long.MIN_VALUE
     @Volatile private var statusBanner: String = ""
     @Volatile private var statusBannerSeq: Long = 0L
     @Volatile private var lastOvertakeMessage: String = ""
@@ -156,7 +149,6 @@ object PilotCoordinator {
     private var naviWsClient: NaviWebSocketV2Client? = null
     private var naviStreamManager: NaviStreamManager? = null
     private var autoOvertakeManager: AutoOvertakeManager? = null
-    private var smartSpeedLimiter: SmartSpeedLimiter? = null
     private var carrotParamClient: CarrotParamClient? = null
     private var carrotDestinationClient: CarrotDestinationClient? = null
     private var loopJob: Job? = null
@@ -178,6 +170,7 @@ object PilotCoordinator {
         mapPreference = RunModePrefs.loadPreference(ctx)
         smartSpeedEnabled = prefs.getBoolean(KEY_SMART_SPEED, false)
         smartSpeedRampEnabled = prefs.getBoolean(KEY_SMART_RAMP, true)
+        syncSpeedPreferences(ctx)
         val savedManualIp = prefs.getString(KEY_MANUAL_IP, "")?.trim().orEmpty()
 
         val net = NetworkManager(ctx, carrotManFields).also { networkManager = it }
@@ -189,15 +182,13 @@ object PilotCoordinator {
         }
 
         autoOvertakeManager = AutoOvertakeManager(ctx, net)
-        smartSpeedLimiter = SmartSpeedLimiter(ctx)
 
         val amap = AmapBroadcastManager(
             context = ctx,
             carrotManFields = carrotManFields,
             networkManager = net,
-            onBroadcastReceived = { lastAmapDataMs = System.currentTimeMillis() },
             naviSources = naviSources,
-            isActiveSource = { activeSource != RunMode.TENCENT },
+            isActiveSource = { started && mapPreference != PilotMapPreference.TENCENT },
         ).also { amapBroadcastManager = it }
         amap.registerReceiver()
 
@@ -208,20 +199,8 @@ object PilotCoordinator {
             val tr = TencentCarReceiver(
                 context = ctx,
                 scope = scope,
-                onDestination = { dest ->
-                    lastTencentDataMs = System.currentTimeMillis()
-                    carrotManFields.value = carrotManFields.value.copy(
-                        goalPosX = dest.wgsLon,
-                        goalPosY = dest.wgsLat,
-                        szGoalName = dest.name,
-                    )
-                },
-                onNavigationEnded = {
-                    carrotManFields.value = carrotManFields.value.copy(
-                        isNavigating = false,
-                        szGoalName = "",
-                    )
-                },
+                onDestination = { dest -> tencentDestination = dest.name },
+                onNavigationEnded = { tencentDestination = "" },
             )
             tr.start()
             tencentReceiver = tr
@@ -270,6 +249,8 @@ object PilotCoordinator {
         loopJob = null
         atcPollJob?.cancel()
         atcPollJob = null
+        resetSpeedPolicy()
+        runCatching { naviStreamManager?.update(CarrotManFields(), selected = false) }
         runCatching { amapBroadcastManager?.unregisterReceiver() }
         runCatching { tencentReceiver?.stop() }
         runCatching { TencentNaviBridge.stop() }
@@ -281,13 +262,11 @@ object PilotCoordinator {
         runCatching { carrotWsClient?.disconnect() }
         runCatching { networkManager?.cleanup() }
         connectedHost = null
-        _uiState.value = _uiState.value.copy(
-            running = false,
-            ws7000Connected = false,
-            ws7714Connected = false,
-            udp7706Active = false,
-            connectionDisplay = CommaConnectionDisplay.Disconnected,
-        )
+        activeSource = null
+        tencentDestination = ""
+        carrotManFields = mutableStateOf(CarrotManFields())
+        naviSources = NaviSourceTracker()
+        _uiState.value = PilotUiState(mapPreference = mapPreference)
         Log.i(TAG, "PilotCoordinator stopped")
     }
 
@@ -298,6 +277,7 @@ object PilotCoordinator {
         }
     }
 
+    @Synchronized
     private fun tick(
         ctx: Context,
         net: NetworkManager,
@@ -305,20 +285,20 @@ object PilotCoordinator {
         ws7714: NaviWebSocketV2Client,
         streamMgr: NaviStreamManager,
     ) {
-        val now = System.currentTimeMillis()
-        val tencentNavigating = runCatching { TencentNaviBridge.isNavigating() }.getOrDefault(false)
-        val tencentSnapshot = runCatching { TencentNaviBridge.mappingSnapshot() }.getOrNull()
-        if (tencentNavigating || (tencentSnapshot?.turnCode ?: 0) > 0) {
-            lastTencentDataMs = now
-        }
+        if (!started || net !== networkManager) return
 
-        val amapFresh = lastAmapDataMs > 0 && (now - lastAmapDataMs) <= DATA_FRESH_TTL_MS
-        val tencentFresh = lastTencentDataMs > 0 && (now - lastTencentDataMs) <= DATA_FRESH_TTL_MS
-
-        activeSource = resolveActiveSource(amapFresh, tencentFresh)
-
-        // 自动跟踪局域网发现的车机 IP，并绑定 7000 / 7714 / ParamClient
         val discoveredIp = net.getCurrentDeviceIP()
+        bindDevice(discoveredIp, ws7000, ws7714)
+        val monoMs = System.nanoTime() / 1_000_000L
+        val dash = DashboardStore.snapshot(monoMs)
+        val telemetry = DashboardStore.telemetry?.copy(observedAtMs = monoMs)
+        val (nav, fields) = publishNavigation(streamMgr)
+        updateOvertake(telemetry, nav, fields)
+        warnBlindspots(telemetry)
+        _uiState.value = buildUiState(ctx, discoveredIp, ws7000, ws7714, telemetry, dash, nav, fields)
+    }
+
+    private fun bindDevice(discoveredIp: String?, ws7000: CarrotWsClient, ws7714: NaviWebSocketV2Client) {
         if (!discoveredIp.isNullOrBlank() && discoveredIp != connectedHost) {
             connectedHost = discoveredIp
             ws7000.connect(discoveredIp)
@@ -335,60 +315,63 @@ object PilotCoordinator {
             atcPollJob?.cancel()
             currentAtcMode = null
         }
+    }
 
-        // 更新智能限速输出，并在开启时同步到上行导航字段（确保 7714 / 7706 收到限速策略）
-        var fields = carrotManFields.value
-        val dash = DashboardStore.snapshot(System.nanoTime() / 1_000_000L)
-        val limiter = smartSpeedLimiter
-        if (limiter != null && smartSpeedEnabled) {
-            val rawLimit = fields.nRoadLimitSpeed.takeIf { it > 0 } ?: fields.nSdiSpeedLimit
-            val out = limiter.update(
-                SmartSpeedInput(
-                    rawLimit = rawLimit,
-                    correctedLimit = rawLimit,
-                    roadType = fields.roadType,
-                    remainingDistanceMeters = fields.nTBTDist,
-                    tbtText = fields.szTBTMainText,
-                    currentOutputLimit = lastSmartTargetKph ?: rawLimit,
-                    distanceValid = fields.nTBTDist > 0,
-                )
+    private fun publishNavigation(streamMgr: NaviStreamManager): Pair<PilotNavigation, CarrotManFields> {
+        val tencent = runCatching { TencentNaviBridge.mappingSnapshot() }.getOrNull()
+            ?.takeIf { it.guidanceUsable && it.verdict != "withdrawn" }
+        val now = System.currentTimeMillis()
+        val amap = naviSources.publicationSnapshot(now, mapPreference != PilotMapPreference.TENCENT)
+        val amapFields = carrotManFields.value
+        val nav = resolvePilotNavigation(
+            mapPreference, amapFields, amap, tencent?.guideAgeMs, now, smartSpeedEnabled, policyResetMs,
+        )
+        updateActiveSource(nav)
+        val fields = when (nav.source) {
+            RunMode.AMAP -> amapFields
+            RunMode.TENCENT -> CarrotManFields(
+                isNavigating = true,
+                szPosRoadName = tencent?.currentRoadName.orEmpty(),
+                szTBTMainText = tencent?.nextRoadName.orEmpty(),
+                nTBTDist = tencent?.turnDistanceM ?: 0,
+                szGoalName = tencentDestination,
             )
-            lastSmartTargetKph = out.outputLimit.takeIf { it > 0 }
-            lastSmartReason = out.reason
-            val appliedLimit = lastSmartTargetKph
-            if (appliedLimit != null && appliedLimit > 0 && appliedLimit != fields.nRoadLimitSpeed) {
-                fields = fields.copy(nRoadLimitSpeed = appliedLimit)
-                carrotManFields.value = fields
-            }
-        } else {
-            lastSmartTargetKph = null
-            lastSmartReason = ""
+            null -> CarrotManFields()
         }
+        runCatching {
+            when (nav.source) {
+                RunMode.TENCENT -> TencentNaviBridge.publish(streamMgr)
+                RunMode.AMAP -> streamMgr.update(fields, publication = amap.copy(roadSpeedLimit = nav.amapLimit))
+                null -> streamMgr.update(fields, selected = false, publication = amap)
+            }
+        }.onFailure { Log.w(TAG, "Navigation publish failed: ${it.message}") }
+        return nav to fields
+    }
 
-        // 将当前活跃地图源数据推向 7714
-        when (activeSource) {
-            RunMode.TENCENT -> {
-                if (tencentFresh) {
-                    runCatching { TencentNaviBridge.publish(streamMgr) }
-                }
-            }
-            RunMode.AMAP -> {
-                if (amapFresh || fields.isNavigating) {
-                    runCatching { streamMgr.update(fields) }
-                }
-            }
-            null -> Unit
+    private fun updateActiveSource(nav: PilotNavigation) {
+        val leftAmap = activeSource == RunMode.AMAP && nav.source != RunMode.AMAP
+        val policyExpired = _uiState.value.smartSpeedTargetKph != null && nav.amapLimit?.policyLimitKph == null
+        if (leftAmap || policyExpired) resetSpeedPolicy()
+        activeSource = nav.source
+    }
+
+    private fun speedReason(nav: PilotNavigation): String {
+        val target = nav.amapLimit?.policyLimitKph
+        return when {
+            target == null -> ""
+            target == nav.amapLimit.limitKph -> tr("跟随导航限速", "Map limit")
+            else -> tr("原始限速 ${nav.amapLimit.limitKph} km/h", "Map limit ${nav.amapLimit.limitKph} km/h")
         }
+    }
 
-        // 驱动自动超车实时决策（开启时每帧将 7000 compact 遥测转为决策输入喂给 AutoOvertakeManager）
+    private fun updateOvertake(telemetry: CompactTelemetry?, nav: PilotNavigation, fields: CarrotManFields) {
         if (autoOvertakeEnabled) {
-            val telemetry = DashboardStore.telemetry
             val overtakeInput = telemetry?.toOvertakeInput(fields.nTBTDist)
-            val roadLimit = telemetry?.roadLimitKph() ?: fields.nRoadLimitSpeed.takeIf { it > 0 }
+            val roadLimit = telemetry?.roadLimitKph() ?: nav.amapLimit?.limitKph
             val status = runCatching {
                 autoOvertakeManager?.update(
                     data = overtakeInput,
-                    roadType = fields.roadType,
+                    roadType = fields.roadType.takeIf { nav.source == RunMode.AMAP },
                     tbtMainText = fields.szTBTMainText,
                     roadLimit = roadLimit,
                 )
@@ -398,26 +381,10 @@ object PilotCoordinator {
         } else {
             lastOvertakeMessage = tr("已关闭", "Off")
         }
+    }
 
-        val compactState = ws7000.connectionState.value
-        val ws7000Ok = compactState == ConnectionState.CONNECTED
-        val ws7714Ok = ws7714.isReady()
-        val udp7706Ok = !discoveredIp.isNullOrBlank()
-        val connDisplay = resolveCommaConnectionDisplay(
-            discoveryRunning = started && discoveredIp.isNullOrBlank(),
-            deviceSelected = !discoveredIp.isNullOrBlank(),
-            compactState = compactState,
-            compactTimedOut = ws7000.isDataTimeout.value,
-            compactFresh = DashboardStore.telemetry != null,
-        )
-
-        val latestAge = when (activeSource) {
-            RunMode.AMAP -> if (lastAmapDataMs > 0) (now - lastAmapDataMs).coerceAtLeast(0L) else null
-            RunMode.TENCENT -> if (lastTencentDataMs > 0) (now - lastTencentDataMs).coerceAtLeast(0L) else null
-            null -> null
-        }
-
-        val carValues = DashboardStore.telemetry?.fresh("carState")?.frame?.values
+    private fun warnBlindspots(telemetry: CompactTelemetry?) {
+        val carValues = telemetry?.fresh("carState")?.frame?.values
         if (carValues != null) {
             val leftBlinker = carValues["leftBlinker"] == true
             val rightBlinker = carValues["rightBlinker"] == true
@@ -429,40 +396,54 @@ object PilotCoordinator {
                 PilotVoiceManager.speakThrottled("blindspot_right", "右侧盲区有车")
             }
         }
+    }
 
+    private fun buildUiState(
+        ctx: Context,
+        discoveredIp: String?,
+        ws7000: CarrotWsClient,
+        ws7714: NaviWebSocketV2Client,
+        telemetry: CompactTelemetry?,
+        dash: DashboardSnapshot,
+        nav: PilotNavigation,
+        fields: CarrotManFields,
+    ): PilotUiState {
+        val compactState = ws7000.connectionState.value
+        val connDisplay = resolveCommaConnectionDisplay(
+            discoveryRunning = started && discoveredIp.isNullOrBlank(),
+            deviceSelected = !discoveredIp.isNullOrBlank(),
+            compactState = compactState,
+            compactTimedOut = ws7000.isDataTimeout.value,
+            compactFresh = telemetry?.fresh("carState") != null,
+        )
         val prefs = ctx.getSharedPreferences(PREFS_PILOT, Context.MODE_PRIVATE)
         val manualIp = prefs.getString(KEY_MANUAL_IP, "").orEmpty()
 
-        _uiState.value = PilotUiState(
+        return PilotUiState(
             running = started,
             mapPreference = mapPreference,
-            activeMapSource = activeSource,
-            amapFresh = amapFresh,
-            tencentFresh = tencentFresh,
-            lastNavDataAgeMs = latestAge,
+            activeMapSource = nav.source,
+            lastNavDataAgeMs = nav.ageMs,
             currentRoadName = fields.szPosRoadName,
             nextRoadName = fields.szTBTMainText,
             turnDistanceMeters = fields.nTBTDist,
             turnIcon = fields.amapIcon,
             destinationName = fields.szGoalName,
-            isNavigating = fields.isNavigating || tencentNavigating,
             deviceIp = discoveredIp,
             manualDeviceIp = manualIp,
-            ws7000Connected = ws7000Ok,
-            ws7714Connected = ws7714Ok,
-            udp7706Active = udp7706Ok,
+            ws7000Connected = compactState == ConnectionState.CONNECTED,
+            ws7714Connected = ws7714.isReady(),
+            udp7706Active = !discoveredIp.isNullOrBlank(),
             connectionDisplay = connDisplay,
             drivingMode = DrivingMode.REGULAR_NOO,
             atcMode = currentAtcMode,
             dashboard = dash,
             autoOvertakeEnabled = autoOvertakeEnabled,
-            autoOvertakeStatus = lastOvertakeMessage.ifBlank {
-                if (autoOvertakeEnabled) tr("运行中", "Active") else tr("已关闭", "Off")
-            },
+            autoOvertakeStatus = lastOvertakeMessage,
             smartSpeedEnabled = smartSpeedEnabled,
             smartSpeedRampEnabled = smartSpeedRampEnabled,
-            smartSpeedTargetKph = lastSmartTargetKph,
-            smartSpeedReason = lastSmartReason,
+            smartSpeedTargetKph = nav.amapLimit?.policyLimitKph,
+            smartSpeedReason = speedReason(nav),
             savedPlaces = SavedDestinations.load(ctx),
             voiceEnabled = PilotVoiceManager.isEnabled(),
             locationPermissionGranted = hasLocationPermission(ctx),
@@ -471,24 +452,23 @@ object PilotCoordinator {
         )
     }
 
-    private fun resolveActiveSource(amapFresh: Boolean, tencentFresh: Boolean): RunMode? {
-        return when (mapPreference) {
-            PilotMapPreference.AMAP -> RunMode.AMAP
-            PilotMapPreference.TENCENT -> RunMode.TENCENT
-            PilotMapPreference.AUTO -> {
-                when {
-                    amapFresh && !tencentFresh -> RunMode.AMAP
-                    tencentFresh && !amapFresh -> RunMode.TENCENT
-                    amapFresh && tencentFresh ->
-                        if (lastTencentDataMs > lastAmapDataMs) RunMode.TENCENT else RunMode.AMAP
-                    else -> when (ProjectionState.currentPackageName) {
-                        MapProjectionTarget.AMAP_AUTO.packageName -> RunMode.AMAP
-                        MapProjectionTarget.TENCENT_AUTO.packageName -> RunMode.TENCENT
-                        else -> null
-                    }
-                }
-            }
-        }
+    private fun syncSpeedPreferences(ctx: Context) {
+        // AmapBroadcastHandlers 是唯一的调速计算入口，读取 SmartSpeedLimiter 的共享配置。
+        ctx.getSharedPreferences("CarrotAmap", Context.MODE_PRIVATE).edit()
+            .putBoolean(SmartSpeedLimiter.KEY_ENABLED, smartSpeedEnabled)
+            .putBoolean(SmartSpeedLimiter.KEY_DECEL_TO_RAMP, smartSpeedRampEnabled)
+            .apply()
+    }
+
+    private fun resetSpeedPolicy() {
+        policyResetMs = System.currentTimeMillis()
+        amapBroadcastManager?.resetSpeedRecovery()
+        _uiState.value = _uiState.value.copy(
+            smartSpeedEnabled = smartSpeedEnabled,
+            smartSpeedRampEnabled = smartSpeedRampEnabled,
+            smartSpeedTargetKph = null,
+            smartSpeedReason = "",
+        )
     }
 
     private fun startAtcPoller(host: String) {
@@ -515,9 +495,28 @@ object PilotCoordinator {
         setMapPreference(next)
     }
 
+    @Synchronized
     fun setMapPreference(pref: PilotMapPreference) {
         val ctx = appContext ?: return
+        if (mapPreference == pref) return
         mapPreference = pref
+        if (pref == PilotMapPreference.TENCENT) {
+            naviSources.publicationSnapshot(System.currentTimeMillis(), amapSelected = false)
+        }
+        if (pref != PilotMapPreference.AUTO && activeSource?.storageKey != pref.storageKey) {
+            activeSource = null
+            resetSpeedPolicy()
+            _uiState.value = _uiState.value.copy(
+                activeMapSource = null,
+                lastNavDataAgeMs = null,
+                currentRoadName = "",
+                nextRoadName = "",
+                turnDistanceMeters = 0,
+                turnIcon = -1,
+                destinationName = "",
+            )
+        }
+        _uiState.value = _uiState.value.copy(mapPreference = pref)
         RunModePrefs.savePreference(ctx, pref)
         when (pref) {
             PilotMapPreference.AUTO -> setBanner("已切换：自动识别地图源", "Switched to Auto map detection")
@@ -590,12 +589,14 @@ object PilotCoordinator {
         }
     }
 
+    @Synchronized
     fun setSmartSpeedEnabled(enabled: Boolean) {
         val ctx = appContext ?: return
         smartSpeedEnabled = enabled
         ctx.getSharedPreferences(PREFS_PILOT, Context.MODE_PRIVATE)
             .edit().putBoolean(KEY_SMART_SPEED, enabled).apply()
-        smartSpeedLimiter = SmartSpeedLimiter(ctx)
+        syncSpeedPreferences(ctx)
+        resetSpeedPolicy()
         if (enabled) {
             setBanner("智能调速已开启", "Smart speed enabled")
         } else {
@@ -603,12 +604,14 @@ object PilotCoordinator {
         }
     }
 
+    @Synchronized
     fun setSmartSpeedRampEnabled(enabled: Boolean) {
         val ctx = appContext ?: return
         smartSpeedRampEnabled = enabled
         ctx.getSharedPreferences(PREFS_PILOT, Context.MODE_PRIVATE)
             .edit().putBoolean(KEY_SMART_RAMP, enabled).apply()
-        smartSpeedLimiter = SmartSpeedLimiter(ctx)
+        syncSpeedPreferences(ctx)
+        resetSpeedPolicy()
     }
 
     fun toggleVoice(context: Context) {
@@ -676,9 +679,19 @@ object PilotCoordinator {
             )
         }
 
-        // 同时通知当前地图发起导航（WGS-84 转 GCJ-02）
+        sendMapDestination(context, place)
+    }
+
+    private fun sendMapDestination(context: Context, place: SavedPlace) {
         val gcj = CoordinateConverter.wgs84ToGcj02(place.latitude, place.longitude)
-        when (activeSource) {
+        val destinationMap = when (mapPreference) {
+            PilotMapPreference.TENCENT -> RunMode.TENCENT
+            PilotMapPreference.AMAP -> RunMode.AMAP
+            PilotMapPreference.AUTO -> activeSource ?: RunMode.entries.firstOrNull {
+                it.packageName == ProjectionState.currentPackageName
+            }
+        }
+        when (destinationMap) {
             RunMode.TENCENT -> runCatching {
                 val intent = Intent(TencentCarNavCommand.ACTION_RECV).apply {
                     putExtra(TencentCarNavCommand.KEY_TYPE, TencentCarNavCommand.TYPE_NAVI_TO_POI)

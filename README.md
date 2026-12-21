@@ -1,14 +1,14 @@
 <div align="center">
 
-# 特投屏 8.3 · Map2Tesla
+# 特投屏 8.4 · Map2Tesla
 
 ### 特斯拉高清双屏投屏 + OpenPilot 智能领航引擎 · Tesla HD Dual-Screen Casting + OpenPilot Pilot Engine
 
-**免 Root · 免 Shizuku · 双屏画中画 · 车机通知横幅 · 高德/腾讯双地图领航 · 自动超车 & 智能调速 · 语音播报 & 行车记录 · 4.63 MB · 永久免费**  
-**No Root · No Shizuku · Dual-Screen PiP · Car Notification Banner · Amap/Tencent Dual-Map Pilot · Auto Overtake & Smart Speed · Voice & Dashcam · 4.63 MB · Free Forever**
+**免 Root · 免 Shizuku · 双屏画中画 · 车机通知横幅 · 高德/腾讯双地图领航 · 自动超车 & 智能调速 · 语音播报 & 行车记录 · 永久免费**
 
-[![Version](https://img.shields.io/badge/Version-8.3-0EA5E9?style=for-the-badge)](https://github.com/jixiexiaoge/Map2Tesla/releases)
-[![APK Size](https://img.shields.io/badge/APK-4.63%20MB-10B981?style=for-the-badge)](https://github.com/jixiexiaoge/Map2Tesla/releases)
+**No Root · No Shizuku · Dual-Screen PiP · Car Notification Banner · Amap/Tencent Dual-Map Pilot · Auto Overtake & Smart Speed · Voice & Dashcam · Free Forever**
+
+[![Version](https://img.shields.io/badge/Version-8.4-0EA5E9?style=for-the-badge)](https://github.com/jixiexiaoge/Map2Tesla/releases/tag/v8.4)
 [![Resolution](https://img.shields.io/badge/Tesla%20HD-1168×912%20@%20180--300dpi-6366F1?style=for-the-badge)](#核心亮点)
 [![Android](https://img.shields.io/badge/Android-10%2B%20(arm64)-3DDC84?style=for-the-badge)](#快速上手)
 [![License](https://img.shields.io/badge/License-GPL--3.0-F59E0B?style=for-the-badge)](LICENSE)
@@ -21,12 +21,19 @@
 
 ## 🇨🇳 中文介绍
 
-> **特投屏 8.3（Map2Tesla）** 是一款集 **特斯拉本地高清虚拟屏投屏** 与 **OpenPilot 智能领航伴侣** 于一体的 Android 车载引擎。
+> **特投屏 8.4（Map2Tesla）** 是一款集 **特斯拉本地高清虚拟屏投屏** 与 **OpenPilot 智能领航伴侣** 于一体的 Android 车载引擎。
 > 车机端**无需安装任何软件、无需拆车改硬件**——打开内置浏览器访问固定地址 `http://6.6.6.6:8080`，即可在大屏上流畅使用高德地图、腾讯地图、抖音影音等安卓应用；同时内置**「领航」独立页面**，自动识别高德车机版 / 腾讯地图车机版导航数据并通过 `7000 / 7714 / 7706` 端口与局域网 OpenPilot 设备实时互联。
 >
 > **承诺永久免费、无会员、无时长限制、无任何广告。**
 
-### v8.3 更新亮点
+### v8.4 更新亮点
+
+- **投屏与画中画**：保留 Intel 车机适用的 MJPEG。视频断流时独立重试，支持手动重连；主副屏交换失败时尝试恢复原布局，修正 DPI 状态与蓝牙断连时序。
+- **通知隐私**：升级后默认关闭横幅。需在系统设置中授权，正文另行开启。仅投屏时转发，同一网络中能访问投屏服务的设备也可能看到通知。可在系统设置中撤销旧版通知访问权限。
+- **领航与行程**：分开显示地图数据和车机连接状态，智能调速不再覆盖原始限速。行程按设备保存，临时文件清理与离线档案删除分开，删除前需确认。
+- **界面与更新**：准备页精简就绪信息，投屏槽位支持显式编辑与确认 DPI。更新包下载后核对官方大小、SHA-256、包名、版本和签名。
+
+### v8.3 历史更新（通知授权、缓存清理已在 v8.4 调整）
 
 - **虚拟屏启动兼容性全面增强 & 报错透传**：启动前自动应用 `am compat` 横屏缩放策略并迁移主屏已有任务，支持全屏窗口模式自动降级及开屏防逃逸补迁移；启动失败时直接透传真实 `am start` 错误详情，提升 MIUI / ColorOS / OriginOS 兼容性。
 - **手机通知车机顶部横幅**：新增 `CarNotificationListenerService`（投屏启动时特权服务自动授权，过滤常驻与系统通知），手机来微信/短信时在特斯拉浏览器顶部弹出 6 秒磨砂横幅，点击已配置应用可直接切换。
@@ -55,7 +62,7 @@
 
 ### v7.x 核心特性继承
 
-- **极简浅色 UI & 轻量精简（4.61 MB）**：专注车载虚拟屏投屏与 OpenPilot 领航体验，启动更快、内存占用低。
+- **极简浅色 UI & 轻量精简**：专注车载虚拟屏投屏与 OpenPilot 领航体验。
 - **虚拟屏按需休眠与自动唤醒（`DisplayIdleTracker`）**：车机浏览器关闭或切走超过 **60 秒** 无连接时，自动释放主/副虚拟屏、编码器与 `WakeLock`，仅保留轻量 HTTP 服务待命；浏览器重新打开即**秒级自动唤醒**，大幅降低发热与耗电。
 - **自适应画质 + 拥塞降质 + 静止降帧（`QualityController`）**：弱网波动不卡死，静止画面自动降频省电。
 - **双虚拟屏画中画 + 后台任务管理**：主屏 `1168×912` + 副屏 `432×768` 独立渲染编码，支持自由左右磁吸拖放、折叠停编与车机端后台任务一键切换/结束。
@@ -72,10 +79,16 @@
 
 ## 🇬🇧 English Guide
 
-> **Map2Tesla 8.2** combines a **local HD Android virtual-display casting engine** for the Tesla in-car browser with an integrated **OpenPilot Pilot Companion**.
+> **Map2Tesla 8.4** combines a **local HD Android virtual-display casting engine** for the Tesla in-car browser with an integrated **OpenPilot Pilot Companion**.
 > **No car-side app installation, no hardware modification, no root, and no Shizuku/Stellar required.** Open `http://6.6.6.6:8080` in the Tesla browser for dual-screen PiP casting, and use the dedicated **Pilot** tab to automatically bridge Amap Auto / Tencent Auto navigation data to your LAN OpenPilot device over ports `7000 / 7714 / 7706`.
 >
 > **Free forever · No subscriptions · No time limits · Zero ads · 100% local LAN/hotspot traffic.**
+
+### What's New in v8.4
+
+- MJPEG reconnection now works independently of health polling. PiP rollback, Bluetooth disconnect handling and per-slot DPI settings have been improved.
+- Notification forwarding is off by default, with separate opt-in for content. Other devices on the same network may see forwarded messages. Revoke previous access in Android settings if not needed.
+- Navigation source status and speed policy are separate from raw map data. Clearing temporary files preserves offline trips. APK updates are checked against GitHub metadata and the installed app signature.
 
 ### What's New in v8.2
 
@@ -104,7 +117,7 @@
 | **Quiet Phone Speaker Guard** | `QuietSpeakerGuard` mutes phone speaker when no BT/headset audio is active | Prevents audio leaking from the phone speaker while preserving Tesla Bluetooth audio |
 | **Built-in Wireless ADB** | In-app Wireless Debugging pairing & `PrivilegedDaemonHost` | Zero dependency on third-party tools like Shizuku or Stellar |
 | **Fixed Tesla URL** | `http://6.6.6.6:8080` (Tesla Mode) or auto-detected LAN IPv4 | Bookmark once in the Tesla browser; non-persistent VPN setup never routes normal phone traffic |
-| **Compact & Fast** | **4.61 MB** R8-shrunk arm64 Release APK (with Media3 & Pilot engine) | Fast install, tiny footprint, built-in GitHub Release update checker |
+| **Compact & Fast** | R8-shrunk arm64 Release APK (with Media3 & Pilot engine) | Built-in GitHub Release update checker |
 
 ### Quick Start (3 Steps)
 
@@ -123,7 +136,7 @@
 
 ```text
 ┌──────────────────────────────────────────────────────────────────────┐
-│                  Android Phone · 特投屏 8.2 / Map2Tesla               │
+│                  Android Phone · 特投屏 8.4 / Map2Tesla               │
 │                                                                      │
 │  [ProjectionHome (Minimal Compose UI · Touchpad · BT Auto · Locale)] │
 │        │                                                             │
@@ -163,7 +176,7 @@ Requirements: JDK 11, Android SDK 35, NDK / CMake.
 # Build Debug APK / 构建 Debug 包
 .\gradlew.bat :app:assembleDebug
 
-# Build Release APK (R8 shrunk, ~4.61 MB) / 构建 Release 包
+# Build Release APK (R8 shrunk) / 构建 Release 包
 .\gradlew.bat :app:assembleRelease
 ```
 
