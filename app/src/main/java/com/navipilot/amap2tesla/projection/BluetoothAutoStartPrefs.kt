@@ -14,6 +14,7 @@ data class BluetoothAutoStartConfig(
     val deviceName: String? = null,
     val autoStopOnDisconnect: Boolean = true,
     val disconnectGraceSeconds: Int = DEFAULT_DISCONNECT_GRACE_SECONDS,
+    val syncPilotService: Boolean = false,
 ) {
     companion object {
         const val DEFAULT_DISCONNECT_GRACE_SECONDS = 30
@@ -32,6 +33,7 @@ object BluetoothAutoStartPrefs {
     private const val KEY_DEVICE_NAME = "device_name"
     private const val KEY_AUTO_STOP = "auto_stop"
     private const val KEY_GRACE_SECONDS = "grace_seconds"
+    private const val KEY_SYNC_PILOT = "sync_pilot_service"
 
     fun load(context: Context): BluetoothAutoStartConfig {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -44,6 +46,7 @@ object BluetoothAutoStartPrefs {
                 KEY_GRACE_SECONDS,
                 BluetoothAutoStartConfig.DEFAULT_DISCONNECT_GRACE_SECONDS,
             ).coerceIn(5, 300),
+            syncPilotService = prefs.getBoolean(KEY_SYNC_PILOT, false),
         )
     }
 
@@ -55,6 +58,7 @@ object BluetoothAutoStartPrefs {
             .putString(KEY_DEVICE_NAME, config.deviceName?.trim())
             .putBoolean(KEY_AUTO_STOP, config.autoStopOnDisconnect)
             .putInt(KEY_GRACE_SECONDS, config.disconnectGraceSeconds.coerceIn(5, 300))
+            .putBoolean(KEY_SYNC_PILOT, config.syncPilotService)
             .apply()
     }
 

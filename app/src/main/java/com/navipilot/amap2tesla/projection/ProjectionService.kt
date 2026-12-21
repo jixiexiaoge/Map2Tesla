@@ -621,9 +621,21 @@ class ProjectionService : Service() {
             if (newDisplayId < 0) error("系统未能创建虚拟 Display")
 
             ProjectionState.status = "正在虚拟屏中启动${projectionDisplayName}"
+            applySlotDensity(remote, newDisplayId, projectionPackageName)
             if (!launchProjectionTarget(remote, newDisplayId)) {
+                val detail = runCatching { remote.lastLaunchError }.getOrNull()?.takeIf { it.isNotBlank() }
                 remote.releaseDisplay(newDisplayId)
-                error("无法在虚拟屏启动${projectionDisplayName}")
+                val msg = if (detail != null) {
+                    "无法在虚拟屏启动${projectionDisplayName}：$detail"
+                } else {
+                    "无法在虚拟屏启动${projectionDisplayName}"
+                }
+                error(msg)
+            }
+
+            if (CarNotificationStore.isEnabled(this)) {
+                val listenerComp = "$packageName/${CarNotificationListenerService::class.java.name}"
+                runCatching { remote.setNotificationListenerEnabled(listenerComp, true) }
             }
 
             val oldEncoder = encoder
@@ -834,6 +846,31 @@ class ProjectionService : Service() {
             .notify(NOTIFICATION_ID, buildNotification(content))
     }
 
+    private fun applySlotDensity(
+        remote: IPrivilegedDisplayService,
+        targetDisplayId: Int,
+        packageName: String,
+    ) {
+        val prefs = getSharedPreferences("custom_projection_apps", Context.MODE_PRIVATE)
+        var targetDpi = DISPLAY_DENSITY_DPI
+        for (slotIndex in 0 until 6) {
+            val slotPkg = prefs.getString("slot_${slotIndex}_package", null)
+            if (slotPkg == packageName) {
+                val customDpi = prefs.getInt("slot_${slotIndex}_dpi", 0)
+                if (customDpi in 120..480) {
+                    targetDpi = customDpi
+                }
+                break
+            }
+        }
+        runCatching {
+            remote.setDisplayDensity(targetDisplayId, targetDpi)
+            ProjectionState.densityDpi = targetDpi
+        }.onFailure { error ->
+            Log.w(TAG, "Could not apply density $targetDpi for $packageName", error)
+        }
+    }
+
     private fun launchProjectionTarget(
         remote: IPrivilegedDisplayService,
         targetDisplayId: Int,
@@ -872,6 +909,7 @@ class ProjectionService : Service() {
                     "on display $targetDisplayId"
             )
             val launched = runCatching {
+                applySlotDensity(remote, targetDisplayId, packageName)
                 if (activityClassName == null) {
                     remote.launchPackage(targetDisplayId, packageName)
                 } else {
@@ -881,6 +919,10 @@ class ProjectionService : Service() {
                 Log.e(TAG, "Could not launch $packageName", error)
             }.getOrDefault(false)
             if (!launched) {
+                val detail = runCatching { remote.lastLaunchError }.getOrNull()?.takeIf { it.isNotBlank() }
+                if (detail != null) {
+                    ProjectionState.status = "切换 $packageName 失败：$detail"
+                }
                 startDisplayWatchdog(targetDisplayId, remote)
                 return false
             }
@@ -1277,6 +1319,11 @@ class ProjectionService : Service() {
                 {
                     if (!destroyed) {
                         Log.i(TAG, "Auto-stopping projection after Bluetooth disconnect grace period")
+                        if (BluetoothAutoStartPrefs.load(applicationContext).syncPilotService) {
+                            runCatching {
+                                com.jixiexiaoge.drivingassist.pilot.PilotForegroundService.stop(applicationContext)
+                            }
+                        }
                         finalStatus = "车机蓝牙已断开，已自动停止"
                         stopSelf()
                     }

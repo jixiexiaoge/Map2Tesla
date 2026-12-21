@@ -770,6 +770,70 @@
       padding: 36px 12px;
       font-size: 14px;
     }
+    #notifBanner {
+      position: fixed;
+      top: 16px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-130%);
+      z-index: 1200;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      max-width: min(560px, 84vw);
+      padding: 12px 16px;
+      border-radius: 16px;
+      background: rgba(18, 22, 32, 0.92);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.48);
+      color: #f4f7ff;
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      opacity: 0;
+      pointer-events: none;
+      transition: transform 220ms ease, opacity 220ms ease;
+    }
+    #notifBanner.visible {
+      transform: translateX(-50%) translateY(0);
+      opacity: 1;
+      pointer-events: auto;
+    }
+    #notifBanner .notif-body {
+      flex: 1;
+      min-width: 0;
+      cursor: pointer;
+    }
+    #notifBanner .notif-app {
+      font-size: 12px;
+      color: #79b8ff;
+      font-weight: 600;
+      margin-bottom: 2px;
+    }
+    #notifBanner .notif-title {
+      font-size: 14px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    #notifBanner .notif-text {
+      font-size: 13px;
+      color: rgba(235, 241, 255, 0.84);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-top: 2px;
+    }
+    #notifBanner .notif-close {
+      background: rgba(255, 255, 255, 0.12);
+      border: none;
+      color: #fff;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      font-size: 16px;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
   </style>
 </head>
 <body>
@@ -973,7 +1037,7 @@
     const taskClearBgBtn = document.getElementById('taskClearBgBtn');
     const appDrawerBody = document.getElementById('appDrawerBody');
     let recentPackages = [];
-    const PLAYER_REVISION = '20261219-2';
+    const PLAYER_REVISION = '20261221-1';
     let control = null;
     let heartbeatTimer = null;
     let retryTimer = null;
@@ -2001,6 +2065,9 @@
           Number(health.frameAgeMs) < 10_000;
         screen.style.visibility = !interactive && !streamHealthy ? 'hidden' : 'visible';
         updateAudio(health);
+        if (typeof window.updateNotificationBanner === 'function') {
+          window.updateNotificationBanner(health.notification);
+        }
         if (dockFpsVal) {
           dockFpsVal.textContent = Number(health.fps) > 0 ? Number(health.fps).toFixed(0) : '--';
         }
@@ -2206,6 +2273,72 @@
 
     setInterval(updateStats, 1000);
     setInterval(reportViewport, 5000);
+  </script>
+  <div id="notifBanner" role="status" aria-live="polite">
+    <div class="notif-body" id="notifBody">
+      <div class="notif-app" id="notifApp"></div>
+      <div class="notif-title" id="notifTitle"></div>
+      <div class="notif-text" id="notifText"></div>
+    </div>
+    <button class="notif-close" id="notifClose" type="button" aria-label="关闭">×</button>
+  </div>
+  <script>
+    (function () {
+      let lastNotifId = 0;
+      let notifTimer = null;
+      let currentNotifPkg = '';
+      const bannerEl = document.getElementById('notifBanner');
+      const bodyEl = document.getElementById('notifBody');
+      const appEl = document.getElementById('notifApp');
+      const titleEl = document.getElementById('notifTitle');
+      const textEl = document.getElementById('notifText');
+      const closeEl = document.getElementById('notifClose');
+
+      function hideBanner() {
+        if (bannerEl) bannerEl.classList.remove('visible');
+        if (notifTimer) {
+          clearTimeout(notifTimer);
+          notifTimer = null;
+        }
+      }
+
+      if (closeEl) {
+        closeEl.addEventListener('click', function (ev) {
+          ev.stopPropagation();
+          hideBanner();
+        });
+      }
+
+      if (bodyEl) {
+        bodyEl.addEventListener('click', function () {
+          if (currentNotifPkg && Array.isArray(latestApps)) {
+            const allowed = latestApps.some(function (a) {
+              return a && a.packageName === currentNotifPkg && a.installed;
+            });
+            if (allowed && typeof sendControl === 'function') {
+              sendControl({ type: 'launchApp', packageName: currentNotifPkg });
+            }
+          }
+          hideBanner();
+        });
+      }
+
+      window.updateNotificationBanner = function (notif) {
+        if (!bannerEl || !notif || !notif.id) return;
+        if (notif.id === lastNotifId) return;
+        lastNotifId = notif.id;
+        currentNotifPkg = notif.packageName || '';
+        if (appEl) appEl.textContent = notif.appName || '手机通知';
+        if (titleEl) titleEl.textContent = notif.title || '';
+        if (textEl) {
+          textEl.textContent = notif.text || '';
+          textEl.style.display = notif.text ? 'block' : 'none';
+        }
+        bannerEl.classList.add('visible');
+        if (notifTimer) clearTimeout(notifTimer);
+        notifTimer = setTimeout(hideBanner, 6000);
+      };
+    })();
   </script>
 </body>
 </html>

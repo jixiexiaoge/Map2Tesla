@@ -1,15 +1,15 @@
 <div align="center">
 
-# 特投屏 8.2 · Map2Tesla
+# 特投屏 8.3 · Map2Tesla
 
 ### 特斯拉高清双屏投屏 + OpenPilot 智能领航引擎 · Tesla HD Dual-Screen Casting + OpenPilot Pilot Engine
 
-**免 Root · 免 Shizuku · 双屏画中画 · 高德/腾讯双地图领航 · 自动超车 & 智能调速 · 语音播报 & 行车记录 · 4.61 MB · 永久免费**  
-**No Root · No Shizuku · Dual-Screen PiP · Amap/Tencent Dual-Map Pilot · Auto Overtake & Smart Speed · Voice & Dashcam · 4.61 MB · Free Forever**
+**免 Root · 免 Shizuku · 双屏画中画 · 车机通知横幅 · 高德/腾讯双地图领航 · 自动超车 & 智能调速 · 语音播报 & 行车记录 · 4.63 MB · 永久免费**  
+**No Root · No Shizuku · Dual-Screen PiP · Car Notification Banner · Amap/Tencent Dual-Map Pilot · Auto Overtake & Smart Speed · Voice & Dashcam · 4.63 MB · Free Forever**
 
-[![Version](https://img.shields.io/badge/Version-8.2-0EA5E9?style=for-the-badge)](https://github.com/jixiexiaoge/Map2Tesla/releases)
-[![APK Size](https://img.shields.io/badge/APK-4.61%20MB-10B981?style=for-the-badge)](https://github.com/jixiexiaoge/Map2Tesla/releases)
-[![Resolution](https://img.shields.io/badge/Tesla%20HD-1168×912%20@%20240dpi-6366F1?style=for-the-badge)](#核心亮点)
+[![Version](https://img.shields.io/badge/Version-8.3-0EA5E9?style=for-the-badge)](https://github.com/jixiexiaoge/Map2Tesla/releases)
+[![APK Size](https://img.shields.io/badge/APK-4.63%20MB-10B981?style=for-the-badge)](https://github.com/jixiexiaoge/Map2Tesla/releases)
+[![Resolution](https://img.shields.io/badge/Tesla%20HD-1168×912%20@%20180--300dpi-6366F1?style=for-the-badge)](#核心亮点)
 [![Android](https://img.shields.io/badge/Android-10%2B%20(arm64)-3DDC84?style=for-the-badge)](#快速上手)
 [![License](https://img.shields.io/badge/License-GPL--3.0-F59E0B?style=for-the-badge)](LICENSE)
 
@@ -21,10 +21,19 @@
 
 ## 🇨🇳 中文介绍
 
-> **特投屏 8.2（Map2Tesla）** 是一款集 **特斯拉本地高清虚拟屏投屏** 与 **OpenPilot 智能领航伴侣** 于一体的 Android 车载引擎。
-> 车机端**无需安装任何软件、无需拆车改硬件**——打开内置浏览器访问固定地址 `http://6.6.6.6:8080`，即可在大屏上流畅使用高德地图、腾讯地图、抖音影音等安卓应用；同时新增**「领航」独立页面**，自动识别高德车机版 / 腾讯地图车机版导航数据并通过 `7000 / 7714 / 7706` 端口与局域网 OpenPilot 设备实时互联。
+> **特投屏 8.3（Map2Tesla）** 是一款集 **特斯拉本地高清虚拟屏投屏** 与 **OpenPilot 智能领航伴侣** 于一体的 Android 车载引擎。
+> 车机端**无需安装任何软件、无需拆车改硬件**——打开内置浏览器访问固定地址 `http://6.6.6.6:8080`，即可在大屏上流畅使用高德地图、腾讯地图、抖音影音等安卓应用；同时内置**「领航」独立页面**，自动识别高德车机版 / 腾讯地图车机版导航数据并通过 `7000 / 7714 / 7706` 端口与局域网 OpenPilot 设备实时互联。
 >
 > **承诺永久免费、无会员、无时长限制、无任何广告。**
+
+### v8.3 更新亮点
+
+- **虚拟屏启动兼容性全面增强 & 报错透传**：启动前自动应用 `am compat` 横屏缩放策略并迁移主屏已有任务，支持全屏窗口模式自动降级及开屏防逃逸补迁移；启动失败时直接透传真实 `am start` 错误详情，提升 MIUI / ColorOS / OriginOS 兼容性。
+- **手机通知车机顶部横幅**：新增 `CarNotificationListenerService`（投屏启动时特权服务自动授权，过滤常驻与系统通知），手机来微信/短信时在特斯拉浏览器顶部弹出 6 秒磨砂横幅，点击已配置应用可直接切换。
+- **单槽位自定义 DPI**：6 个自定义应用槽位支持独立选择 `小字180 / 标准240 / 大字300`，切屏自动生效。
+- **蓝牙自动启停联动领航服务**：蓝牙自动启停卡片新增「同步自动启停领航服务」开关，上车连蓝牙无感同时拉起投屏与领航，下车自动停止。
+- **国内更新下载镜像兜底**：应用内更新下载失败时自动轮询国内加速镜像，并提供「浏览器打开下载页」兜底按钮。
+- **行车记录一键清缓存 & 后台线程修复**：行程中心顶栏新增本地缓存大小显示与一键清理；修复停止领航时 `EngineLogProbe` 未停止的问题。
 
 ### v8.2 更新亮点
 

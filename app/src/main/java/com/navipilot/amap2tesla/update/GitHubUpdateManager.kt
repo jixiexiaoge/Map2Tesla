@@ -76,35 +76,63 @@ object GitHubUpdateManager {
             val targetFile = File(updatesDir, safeName)
             val tmpFile = File(updatesDir, "$safeName.part")
 
-            val connection = (URL(downloadUrl).openConnection() as HttpURLConnection).apply {
-                instanceFollowRedirects = true
-                connectTimeout = CONNECT_TIMEOUT_MS
-                readTimeout = 30_000
-                setRequestProperty("User-Agent", "Map2Tesla-Android")
-            }
-            val code = connection.responseCode
-            if (code !in 200..299) error("下载失败：HTTP $code")
-            val total = connection.contentLengthLong.takeIf { it > 0L } ?: release.apkSizeBytes
-            var downloaded = 0L
-            var lastPercent = -1
-            connection.inputStream.use { input ->
-                FileOutputStream(tmpFile).use { output ->
-                    val buffer = ByteArray(16 * 1024)
-                    while (true) {
-                        val read = input.read(buffer)
-                        if (read <= 0) break
-                        output.write(buffer, 0, read)
-                        downloaded += read
-                        if (total > 0L) {
-                            val pct = ((downloaded * 100L) / total).toInt().coerceIn(0, 100)
-                            if (pct != lastPercent) {
-                                lastPercent = pct
-                                onProgress(pct)
+            val candidates = buildCandidateDownloadUrls(downloadUrl)
+            var lastError: Throwable? = null
+            var succeeded = false
+            for (candidateUrl in candidates) {
+                if (tmpFile.exists()) tmpFile.delete()
+                val attempt = runCatching {
+                    val connection = (URL(candidateUrl).openConnection() as HttpURLConnection).apply {
+                        instanceFollowRedirects = true
+                        connectTimeout = CONNECT_TIMEOUT_MS
+                        readTimeout = 30_000
+                        setRequestProperty("User-Agent", "Map2Tesla-Android")
+                    }
+                    try {
+                        val code = connection.responseCode
+                        if (code !in 200..299) error("下载失败：HTTP $code")
+                        val total = connection.contentLengthLong.takeIf { it > 0L } ?: release.apkSizeBytes
+                        var downloaded = 0L
+                        var lastPercent = -1
+                        connection.inputStream.use { input ->
+                            FileOutputStream(tmpFile).use { output ->
+                                val buffer = ByteArray(16 * 1024)
+                                while (true) {
+                                    val read = input.read(buffer)
+                                    if (read <= 0) break
+                                    output.write(buffer, 0, read)
+                                    downloaded += read
+                                    if (total > 0L) {
+                                        val pct = ((downloaded * 100L) / total).toInt().coerceIn(0, 100)
+                                        if (pct != lastPercent) {
+                                            lastPercent = pct
+                                            onProgress(pct)
+                                        }
+                                    }
+                                }
+                                output.flush()
                             }
                         }
+                        if (tmpFile.length() < 100_000L) {
+                            error("下载文件不完整（${tmpFile.length()} B）")
+                        }
+                    } finally {
+                        connection.disconnect()
                     }
-                    output.flush()
                 }
+                if (attempt.isSuccess) {
+                    succeeded = true
+                    break
+                } else {
+                    lastError = attempt.exceptionOrNull()
+                }
+            }
+            if (!succeeded) {
+                if (tmpFile.exists()) tmpFile.delete()
+                throw IllegalStateException(
+                    "直连与加速镜像均下载失败（${lastError?.message ?: "网络异常"}），可点击下方「浏览器打开下载页」手动下载",
+                    lastError,
+                )
             }
             if (targetFile.exists()) targetFile.delete()
             check(tmpFile.renameTo(targetFile)) { "保存安装包失败" }
@@ -112,6 +140,37 @@ object GitHubUpdateManager {
             targetFile
         }
     }
+
+    fun openReleasePage(context: Context, release: GitHubReleaseInfo): Boolean {
+        val url = release.htmlUrl.ifBlank {
+            release.apkDownloadUrl ?: "https://github.com/jixiexiaoge/Map2Tesla/releases/latest"
+        }
+        return runCatching {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+            true
+        }.getOrDefault(false)
+    }
+
+    internal fun buildCandidateDownloadUrls(rawUrl: String): List<String> {
+        val trimmed = rawUrl.trim()
+        if (trimmed.isEmpty()) return emptyList()
+        val result = mutableListOf(trimmed)
+        if (trimmed.startsWith("https://github.com/", ignoreCase = true)) {
+            for (prefix in GITHUB_MIRROR_PREFIXES) {
+                result += "$prefix$trimmed"
+            }
+        }
+        return result
+    }
+
+    private val GITHUB_MIRROR_PREFIXES = listOf(
+        "https://gh-proxy.com/",
+        "https://ghfast.top/",
+        "https://mirror.ghproxy.com/",
+    )
 
     fun installApk(context: Context, apkFile: File): Boolean {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&

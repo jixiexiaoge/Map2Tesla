@@ -641,6 +641,7 @@ private fun TripRouteList(
     var error by remember { mutableStateOf<String?>(null) }
     var endpointMissing by remember { mutableStateOf(false) }
     var reload by remember { mutableIntStateOf(0) }
+    var cacheBytes by remember(deviceId, reload) { mutableLongStateOf(archive.totalCacheBytes(deviceId)) }
 
     LaunchedEffect(reload, client) {
         if (client == null) {
@@ -679,6 +680,21 @@ private fun TripRouteList(
             onReload = { reload++ },
             showReload = !loading && client != null,
             onChangeAddress = onChangeAddress,
+            clearCacheLabel = if (cacheBytes > 0L) {
+                val mb = cacheBytes / (1024.0 * 1024.0)
+                localized("清缓存 ${"%.1f".format(mb)}M", "Clear ${"%.1f".format(mb)}M")
+            } else {
+                null
+            },
+            onClearCache = if (cacheBytes > 0L) {
+                {
+                    archive.clearDeviceCache(deviceId)
+                    cacheBytes = 0L
+                    reload++
+                }
+            } else {
+                null
+            },
         )
         when {
             loading -> TripLoading()
@@ -1742,6 +1758,8 @@ private fun TripHeader(
     onReload: (() -> Unit)? = null,
     showReload: Boolean = false,
     onChangeAddress: (() -> Unit)? = null,
+    clearCacheLabel: String? = null,
+    onClearCache: (() -> Unit)? = null,
 ) {
     /*
      * 2026-11-29：改用共享的 AppPanelHeader。
@@ -1759,6 +1777,13 @@ private fun TripHeader(
              * 连接信息做成**永远可点**的入口：连上以后车机换地址、或手动连错了一个网段，
              * 唯一的补救路径就是回到连接页。只在报错时才给入口，等于逼用户先等一次失败。
              */
+            if (clearCacheLabel != null && onClearCache != null) {
+                AppChip(
+                    label = clearCacheLabel,
+                    active = false,
+                    onClick = onClearCache,
+                )
+            }
             if (onChangeAddress != null) {
                 AppChip(
                     label = localized("换地址", "IP"),

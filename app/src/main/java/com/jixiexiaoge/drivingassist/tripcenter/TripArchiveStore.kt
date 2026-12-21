@@ -186,6 +186,22 @@ internal class TripArchiveStore(private val root: File) {
         return dir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
     }
 
+    /** 当前设备在手机本地缓存的全部行程字节数。 */
+    fun totalCacheBytes(deviceId: String): Long {
+        val dir = File(root, sanitize(deviceId))
+        if (!dir.isDirectory) return 0L
+        return dir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+    }
+
+    /** 一键清理当前设备的本地行程缓存（视频、报告与轨迹），返回释放字节数。 */
+    fun clearDeviceCache(deviceId: String): Long {
+        val dir = File(root, sanitize(deviceId))
+        if (!dir.isDirectory) return 0L
+        val freed = totalCacheBytes(deviceId)
+        dir.deleteRecursively()
+        return freed
+    }
+
     // ── 回放 HUD 轨迹（2026-11-29） ────────────────────────────────────
 
     /**

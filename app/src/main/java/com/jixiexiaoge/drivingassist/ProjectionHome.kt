@@ -1189,6 +1189,17 @@ private fun GitHubUpdateCard() {
                         },
                     )
                 }
+                OutlinedButton(
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !downloading,
+                    onClick = {
+                        if (!GitHubUpdateManager.openReleasePage(context, pending)) {
+                            statusText = AppLocale.pick(isEn, "无法打开浏览器", "Unable to open browser")
+                        }
+                    },
+                ) {
+                    Text(tr("浏览器打开下载页（国内兜底）", "Open Release Page in Browser"))
+                }
             }
         }
     }
@@ -1300,6 +1311,13 @@ private fun AppPickerDialog(
     onClear: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val context = LocalContext.current
+    val slotPrefs = remember(context) {
+        context.getSharedPreferences(PREF_CUSTOM_PROJECTION_APPS, Context.MODE_PRIVATE)
+    }
+    var selectedDpi by remember(slotIndex) {
+        mutableIntStateOf(slotPrefs.getInt("slot_${slotIndex}_dpi", 240).takeIf { it in setOf(180, 240, 300) } ?: 240)
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(tr("设置自定义 App ${slotIndex + 1}", "Custom App Slot ${slotIndex + 1}")) },
@@ -1308,6 +1326,42 @@ private fun AppPickerDialog(
                 modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        tr("画面缩放 DPI", "Display DPI"),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MinimalSecondaryInk,
+                        modifier = Modifier.weight(1f),
+                    )
+                    listOf(
+                        180 to tr("小字180", "180"),
+                        240 to tr("标准240", "240"),
+                        300 to tr("大字300", "300"),
+                    ).forEach { (dpi, label) ->
+                        val active = selectedDpi == dpi
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (active) MinimalAccent else MinimalContainer)
+                                .clickable {
+                                    selectedDpi = dpi
+                                    slotPrefs.edit().putInt("slot_${slotIndex}_dpi", dpi).apply()
+                                }
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (active) Color.White else MinimalInk,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                            )
+                        }
+                    }
+                }
                 if (apps.isEmpty()) {
                     Text(tr("没有找到可选择的应用。", "No launchable apps found."), color = Color(0xFF64748B))
                 } else {
@@ -1525,7 +1579,62 @@ private fun BluetoothAutoStartCard() {
                         },
                     )
                 }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = tr(
+                            "同步自动启停领航服务",
+                            "Auto-start/stop Pilot service together",
+                        ),
+                        color = MinimalSecondaryInk,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Switch(
+                        checked = config.syncPilotService,
+                        onCheckedChange = { checked ->
+                            persist(config.copy(syncPilotService = checked))
+                        },
+                    )
+                }
             }
+        }
+    }
+
+    val notifContext = LocalContext.current
+    var notifBannerEnabled by remember {
+        mutableStateOf(com.navipilot.amap2tesla.projection.CarNotificationStore.isEnabled(notifContext))
+    }
+    GlassCard {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    tr("车机顶部通知横幅", "Car Top Notification Banner"),
+                    color = MinimalInk,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    tr(
+                        "手机来微信/短信时在特斯拉顶部弹出 6 秒横幅",
+                        "Show phone notifications on Tesla browser top bar for 6s",
+                    ),
+                    color = MinimalSecondaryInk,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            Switch(
+                checked = notifBannerEnabled,
+                onCheckedChange = { checked ->
+                    notifBannerEnabled = checked
+                    com.navipilot.amap2tesla.projection.CarNotificationStore.setEnabled(notifContext, checked)
+                },
+            )
         }
     }
 

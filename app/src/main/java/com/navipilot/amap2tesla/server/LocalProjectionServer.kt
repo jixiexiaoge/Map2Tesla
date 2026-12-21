@@ -212,6 +212,18 @@ class LocalProjectionServer private constructor(
                         if (!status.appsJson.isNullOrBlank()) {
                             runCatching { put("apps", org.json.JSONArray(status.appsJson)) }
                         }
+                        com.navipilot.amap2tesla.projection.CarNotificationStore.currentActive()?.let { banner ->
+                            put(
+                                "notification",
+                                JSONObject()
+                                    .put("id", banner.id)
+                                    .put("packageName", banner.packageName)
+                                    .put("appName", banner.appName)
+                                    .put("title", banner.title)
+                                    .put("text", banner.text)
+                                    .put("postedAtMs", banner.postedAtMs),
+                            )
+                        }
                     }
                     .toString()
                 newFixedLengthResponse(Response.Status.OK, "application/json", json)
@@ -423,7 +435,7 @@ class LocalProjectionServer private constructor(
         private const val TAG = "Amap2TeslaServer"
         private const val SERVER_READ_TIMEOUT_MS = 0
         private const val ICON_SIZE = 96
-        private const val PLAYER_REVISION = "20261219-2"
+        private const val PLAYER_REVISION = "20261221-1"
         private const val CLIENT_ACTIVITY_WINDOW_MS = 10_000L
         private val PACKAGE_NAME_PATTERN =
             Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+")

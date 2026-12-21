@@ -7,6 +7,7 @@ import android.content.Intent
 import android.net.VpnService
 import android.os.Build
 import android.util.Log
+import com.jixiexiaoge.drivingassist.pilot.PilotForegroundService
 import com.navipilot.amap2tesla.ConnectionMode
 import com.navipilot.amap2tesla.MapProjectionTarget
 import com.navipilot.amap2tesla.ProjectionState
@@ -31,13 +32,17 @@ class BluetoothProjectionReceiver : BroadcastReceiver() {
 
         when (action) {
             BluetoothDevice.ACTION_ACL_CONNECTED -> handleConnected(context.applicationContext, config)
-            BluetoothDevice.ACTION_ACL_DISCONNECTED -> handleDisconnected(config)
+            BluetoothDevice.ACTION_ACL_DISCONNECTED -> handleDisconnected(context.applicationContext, config)
         }
     }
 
     private fun handleConnected(appContext: Context, config: BluetoothAutoStartConfig) {
         Log.i(TAG, "Matched car Bluetooth connected: ${config.deviceName ?: config.deviceAddress}")
         ProjectionService.cancelAutoStop()
+        if (config.syncPilotService) {
+            runCatching { PilotForegroundService.start(appContext) }
+                .onFailure { error -> Log.e(TAG, "Bluetooth auto-start PilotForegroundService failed", error) }
+        }
         if (ProjectionState.running) {
             Log.i(TAG, "Projection already running; skipping Bluetooth auto-start")
             return
@@ -82,14 +87,19 @@ class BluetoothProjectionReceiver : BroadcastReceiver() {
         }
     }
 
-    private fun handleDisconnected(config: BluetoothAutoStartConfig) {
-        if (!config.autoStopOnDisconnect || !ProjectionState.running) return
-        val graceMs = config.disconnectGraceSeconds * 1_000L
-        Log.i(
-            TAG,
-            "Matched car Bluetooth disconnected: scheduling auto-stop in ${config.disconnectGraceSeconds}s",
-        )
-        ProjectionService.scheduleAutoStop(graceMs)
+    private fun handleDisconnected(appContext: Context, config: BluetoothAutoStartConfig) {
+        if (!config.autoStopOnDisconnect) return
+        if (ProjectionState.running) {
+            val graceMs = config.disconnectGraceSeconds * 1_000L
+            Log.i(
+                TAG,
+                "Matched car Bluetooth disconnected: scheduling auto-stop in ${config.disconnectGraceSeconds}s",
+            )
+            ProjectionService.scheduleAutoStop(graceMs)
+        } else if (config.syncPilotService) {
+            Log.i(TAG, "Matched car Bluetooth disconnected: stopping PilotForegroundService")
+            runCatching { PilotForegroundService.stop(appContext) }
+        }
     }
 
     @Suppress("DEPRECATION")

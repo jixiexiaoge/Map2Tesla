@@ -57,8 +57,8 @@ android {
         applicationId = "com.jixiexiaoge.map2tesla"
         minSdk = 29
         targetSdk = 35
-        versionCode = 26122101
-        versionName = "8.2"
+        versionCode = 26122102
+        versionName = "8.3"
         resourceConfigurations += listOf("zh", "en")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -126,18 +126,6 @@ android {
         isCoreLibraryDesugaringEnabled = true
     }
     
-    // Kotlin JVM 目标版本（必须与 Java compileOptions 一致）
-    kotlinOptions {
-        jvmTarget = "11"
-        // 修复 Kotlin 编译器内部错误
-        freeCompilerArgs += listOf(
-            "-Xjvm-default=all",  // 启用 JVM 默认方法
-            "-Xno-call-assertions",  // 减少编译时断言检查
-            "-Xno-param-assertions",
-            "-Xno-receiver-assertions"
-        )
-    }
-    
     // Kotlin Compose Compiler配置（Gradle 9.x + Kotlin 2.1）
     composeCompiler {
         // 启用强跳过模式以提升性能
@@ -199,11 +187,19 @@ android {
             )
         }
     }
-    
-    
 }
 
-
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_11)
+        freeCompilerArgs.addAll(
+            "-Xjvm-default=all",
+            "-Xno-call-assertions",
+            "-Xno-param-assertions",
+            "-Xno-receiver-assertions",
+        )
+    }
+}
 
 dependencies {
 

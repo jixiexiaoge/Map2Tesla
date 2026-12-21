@@ -273,6 +273,7 @@ object PilotCoordinator {
         runCatching { amapBroadcastManager?.unregisterReceiver() }
         runCatching { tencentReceiver?.stop() }
         runCatching { TencentNaviBridge.stop() }
+        runCatching { EngineLogProbe.stop() }
         runCatching { autoOvertakeManager?.cleanup() }
         runCatching { locationSensorManager?.cleanup() }
         runCatching { naviStreamManager?.stop() }

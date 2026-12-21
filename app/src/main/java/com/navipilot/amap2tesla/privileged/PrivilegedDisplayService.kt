@@ -49,6 +49,11 @@ class PrivilegedDisplayService : IPrivilegedDisplayService.Stub() {
     }
     @Volatile
     private var connectivityTetheringCallbackClass: Class<*>? = null
+    @Volatile
+    private var lastLaunchError: String? = null
+    private val delayedMoveExecutor = java.util.concurrent.Executors.newSingleThreadScheduledExecutor { task ->
+        Thread(task, "Amap2Tesla-task-move").apply { isDaemon = true }
+    }
 
     override fun probeCapabilities(): String {
         return try {
@@ -482,15 +487,21 @@ class PrivilegedDisplayService : IPrivilegedDisplayService.Stub() {
         check(displayId > 0) { "系统返回了无效虚拟屏 ID：$displayId" }
         displays[displayId] = DisplayRecord(display, width, height)
         ensureDisplayEnabled(displayId)
+        shell("wm set-ignore-orientation-request -d $displayId true")
         Log.i(TAG, "Created display $displayId: ${width}x$height@$densityDpi")
         return displayId
     }
 
     override fun launchPackage(displayId: Int, packageName: String): Boolean {
-        if (!displays.containsKey(displayId)) return false
+        if (!displays.containsKey(displayId)) {
+            lastLaunchError = "虚拟屏 $displayId 不存在"
+            return false
+        }
         ensureDisplayEnabled(displayId)
         val component = resolveLauncherComponent(packageName)
         if (component == null) {
+            val msg = "找不到 $packageName 的启动入口（请确认应用已安装）"
+            lastLaunchError = msg
             Log.e(TAG, "Could not resolve launcher for $packageName")
             return false
         }
@@ -502,10 +513,14 @@ class PrivilegedDisplayService : IPrivilegedDisplayService.Stub() {
         packageName: String,
         className: String,
     ): Boolean {
-        if (!displays.containsKey(displayId)) return false
+        if (!displays.containsKey(displayId)) {
+            lastLaunchError = "虚拟屏 $displayId 不存在"
+            return false
+        }
         if (!PACKAGE_NAME_PATTERN.matches(packageName) ||
             !CLASS_NAME_PATTERN.matches(className)
         ) {
+            lastLaunchError = "非法组件名：$packageName/$className"
             Log.w(TAG, "Refusing to launch invalid component $packageName/$className")
             return false
         }
@@ -513,15 +528,115 @@ class PrivilegedDisplayService : IPrivilegedDisplayService.Stub() {
         return launchResolvedComponent(displayId, "$packageName/$className")
     }
 
-    private fun launchResolvedComponent(displayId: Int, component: String): Boolean {
-        Log.i(TAG, "Launching $component on display $displayId")
-        val result = shell(
-            "am start -W --user 0 --display $displayId -f 0x10000000 -n ${quote(component)}"
-        )
+    override fun getLastLaunchError(): String? = lastLaunchError
+
+    override fun setDisplayDensity(displayId: Int, densityDpi: Int): Boolean {
+        if (!displays.containsKey(displayId)) return false
+        val cmd = if (densityDpi <= 0) {
+            "wm density reset -d $displayId"
+        } else {
+            val clamped = densityDpi.coerceIn(120, 480)
+            "wm density $clamped -d $displayId"
+        }
+        val result = shell(cmd)
         if (result.exitCode != 0) {
-            Log.e(TAG, "Launch failed: ${result.output}")
+            Log.w(TAG, "setDisplayDensity failed ($cmd): ${result.output}")
         }
         return result.exitCode == 0
+    }
+
+    override fun setNotificationListenerEnabled(component: String, enabled: Boolean): Boolean {
+        if (!COMPONENT_NAME_PATTERN.matches(component)) {
+            Log.w(TAG, "Refusing invalid notification listener component: $component")
+            return false
+        }
+        val verb = if (enabled) "allow_listener" else "disallow_listener"
+        val result = shell("cmd notification $verb ${quote(component)}")
+        if (result.exitCode != 0) {
+            Log.w(TAG, "cmd notification $verb failed: ${result.output}")
+        }
+        return result.exitCode == 0
+    }
+
+    private fun launchResolvedComponent(displayId: Int, component: String): Boolean {
+        Log.i(TAG, "Launching $component on display $displayId")
+        val pkg = component.substringBefore('/')
+        val qPkg = quote(pkg)
+        val qComp = quote(component)
+
+        // Best-effort compat overrides so portrait-locked apps reflow natively on car widescreen.
+        if (PACKAGE_NAME_PATTERN.matches(pkg)) {
+            shell("am compat enable FORCE_RESIZE_APP $qPkg")
+            shell("am compat enable OVERRIDE_ANY_ORIENTATION $qPkg")
+            shell("am compat enable OVERRIDE_MIN_ASPECT_RATIO $qPkg")
+            movePhoneTasksToDisplay(pkg, displayId)
+        }
+
+        // Try fullscreen windowingMode=1 first (prevents OEM freeform wrapping); fallback if unsupported.
+        var result = shell(
+            "am start -W --user 0 --display $displayId --windowingMode 1 -f 0x10000000 -n $qComp"
+        )
+        if (result.exitCode != 0 || result.output.contains("Error:", ignoreCase = true)) {
+            val fallback = shell(
+                "am start -W --user 0 --display $displayId -f 0x10000000 -n $qComp"
+            )
+            if (fallback.exitCode == 0 && !fallback.output.contains("Error:", ignoreCase = true)) {
+                result = fallback
+            } else if (fallback.output.isNotBlank()) {
+                result = fallback
+            }
+        }
+
+        val failed = result.exitCode != 0 || result.output.contains("Error:", ignoreCase = true)
+        if (failed) {
+            val detail = result.output.lineSequence()
+                .map(String::trim)
+                .filter { it.isNotEmpty() }
+                .take(3)
+                .joinToString(" | ")
+                .take(240)
+            lastLaunchError = detail.ifBlank { "am start 退出码 ${result.exitCode}" }
+            Log.e(TAG, "Launch failed ($component): ${result.output}")
+            return false
+        }
+
+        lastLaunchError = null
+        // Guard against splash screens launching their main Activity back onto display 0.
+        if (PACKAGE_NAME_PATTERN.matches(pkg)) {
+            for (attempt in 1..3) {
+                delayedMoveExecutor.schedule(
+                    {
+                        if (displays.containsKey(displayId)) {
+                            runCatching { movePhoneTasksToDisplay(pkg, displayId) }
+                        }
+                    },
+                    attempt * 400L,
+                    TimeUnit.MILLISECONDS,
+                )
+            }
+        }
+        return true
+    }
+
+    private fun movePhoneTasksToDisplay(packageName: String, displayId: Int): Boolean {
+        val stackList = shell("am stack list")
+        if (stackList.exitCode != 0 || stackList.output.isBlank()) return false
+        val needle = "$packageName/"
+        val movedIds = LinkedHashSet<Int>()
+        for (match in ROOT_TASK_PATTERN.findAll(stackList.output)) {
+            val block = match.value
+            if (!block.contains(needle, ignoreCase = true)) continue
+            val rootTaskId = match.groupValues[1].toIntOrNull() ?: continue
+            val currentDisplayId = match.groupValues[2].toIntOrNull() ?: continue
+            if (currentDisplayId == 0 && currentDisplayId != displayId) {
+                movedIds += rootTaskId
+            }
+        }
+        for (rootTaskId in movedIds) {
+            Log.i(TAG, "Moving phone task $rootTaskId of $packageName to display $displayId")
+            shell("am display move-stack $rootTaskId $displayId")
+        }
+        return movedIds.isNotEmpty()
     }
 
     override fun forceStopPackage(packageName: String): Boolean {
@@ -928,6 +1043,8 @@ class PrivilegedDisplayService : IPrivilegedDisplayService.Stub() {
             Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+")
         private val CLASS_NAME_PATTERN =
             Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+")
+        private val COMPONENT_NAME_PATTERN =
+            Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)*/[A-Za-z0-9_.$]+")
         private val ROOT_TASK_PATTERN = Regex(
             """RootTask id=(\d+).*?displayId=(\d+).*?(?=\r?\nRootTask id=|\z)""",
             setOf(RegexOption.DOT_MATCHES_ALL)
