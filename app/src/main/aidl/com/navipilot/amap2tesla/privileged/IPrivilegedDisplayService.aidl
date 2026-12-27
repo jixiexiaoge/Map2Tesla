@@ -16,4 +16,6 @@ interface IPrivilegedDisplayService {
     boolean forceStopPackage(String packageName);
     boolean launchActivity(int displayId, String packageName, String className);
     int ensureActivityOnDisplay(int displayId, String packageName, String className);
+    String getLastLaunchError();
+    boolean setDisplayDensity(int displayId, int densityDpi);
 }

@@ -16,7 +16,7 @@ import javax.crypto.spec.SecretKeySpec
 import javax.net.ssl.SSLSocket
 
 /**
- * Android 11+ 无线调试配对协议客户端（TLS 1.3 + SPAKE2+ / Ed25519 + AES-128-GCM）。
+ * Android 12+ 无线调试配对协议客户端（TLS 1.3 + SPAKE2+ / Ed25519 + AES-128-GCM）。
  */
 internal object AdbPairingProtocol {
 
@@ -32,8 +32,8 @@ internal object AdbPairingProtocol {
     private const val PEER_TYPE_ADB_RSA_PUB_KEY: Byte = 0
 
     fun pair(host: String, port: Int, pairingCode: String, crypto: AdbCrypto) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
-            error("无线调试配对需要 Android 11 及以上系统")
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            error(AdbWirelessActivator.PAIRING_UNAVAILABLE)
         }
         require(pairingCode.length == 6 && pairingCode.all { it.isDigit() }) {
             "配对码必须是 6 位数字"

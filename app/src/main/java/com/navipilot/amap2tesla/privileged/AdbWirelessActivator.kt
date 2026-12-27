@@ -32,6 +32,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  * 内置无线调试自激活客户端。
  */
 object AdbWirelessActivator {
+    internal const val PAIRING_UNAVAILABLE = "内置无线配对需要 Android 12 或更高版本。已授予 Root 权限的设备可尝试一键激活，否则请升级系统。"
+    internal val supportsPairing: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
     private const val TAG = "AdbWirelessActivator"
     private const val SERVICE_CONNECT = "_adb-tls-connect._tcp."
@@ -111,6 +113,10 @@ object AdbWirelessActivator {
                 return@launch
             }
 
+            if (!supportsPairing) {
+                _state.value = _state.value.copy(phase = Phase.ERROR, message = PAIRING_UNAVAILABLE)
+                return@launch
+            }
             val hasWriteSecure = app.checkSelfPermission(Manifest.permission.WRITE_SECURE_SETTINGS) ==
                 PackageManager.PERMISSION_GRANTED
             _state.value = _state.value.copy(
@@ -154,6 +160,11 @@ object AdbWirelessActivator {
     }
 
     fun pairAndActivate(context: Context, pairingCode: String, onFinished: (() -> Unit)? = null) {
+        if (!supportsPairing) {
+            _state.value = _state.value.copy(phase = Phase.ERROR, message = PAIRING_UNAVAILABLE)
+            onFinished?.invoke()
+            return
+        }
         val app = context.applicationContext
         val code = pairingCode.trim()
         if (code.length != 6 || !code.all { it.isDigit() }) {

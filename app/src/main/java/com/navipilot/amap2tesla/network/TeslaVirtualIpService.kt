@@ -18,7 +18,6 @@ import java.util.Collections
 class TeslaVirtualIpService : VpnService() {
     private val handler = Handler(Looper.getMainLooper())
     private var interfaceDescriptor: ParcelFileDescriptor? = null
-    private var handedOff = false
 
     override fun onCreate() {
         super.onCreate()
@@ -34,7 +33,7 @@ class TeslaVirtualIpService : VpnService() {
             return START_NOT_STICKY
         }
 
-        if (hasOwnedReadyAddress()) {
+        if (isReady()) {
             updateNotification("Tesla 固定访问地址 $CLIENT_ADDRESS 已就绪")
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
@@ -65,6 +64,10 @@ class TeslaVirtualIpService : VpnService() {
     }
 
     override fun onRevoke() {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            handler.post(::onRevoke)
+            return
+        }
         Log.w(TAG, "VPN permission revoked")
         closeVirtualInterface()
         stopSelf()
@@ -72,11 +75,9 @@ class TeslaVirtualIpService : VpnService() {
     }
 
     override fun onDestroy() {
-        if (!handedOff) {
-            handler.removeCallbacksAndMessages(null)
-            runCatching { interfaceDescriptor?.close() }
-            interfaceDescriptor = null
-        }
+        handler.removeCallbacksAndMessages(null)
+        runCatching { interfaceDescriptor?.close() }
+        interfaceDescriptor = null
         stopForeground(STOP_FOREGROUND_REMOVE)
         super.onDestroy()
     }
@@ -120,17 +121,7 @@ class TeslaVirtualIpService : VpnService() {
     }
 
     private fun retireActiveVpn() {
-        val fixedAddressDescriptor = interfaceDescriptor
-            ?: return failBootstrap("临时 VPN 接口已丢失")
-        interfaceDescriptor = null
-
         try {
-            synchronized(DESCRIPTOR_LOCK) {
-                runCatching { dormantDescriptor?.close() }
-                dormantDescriptor = fixedAddressDescriptor
-            }
-            handedOff = true
-
             Builder()
                 .setSession("Amap2Tesla route retirement")
                 .addAddress(RETIREMENT_ADDRESS, 32)
@@ -139,19 +130,7 @@ class TeslaVirtualIpService : VpnService() {
                 ?.use { }
                 ?: error("Android 未能创建替代 VPN 接口")
 
-            handler.postDelayed(
-                {
-                    if (hasOwnedReadyAddress()) {
-                        Log.i(TAG, "Dormant Tesla route ready: $CLIENT_ADDRESS")
-                    } else {
-                        Log.e(TAG, "Dormant Tesla route did not remain registered")
-                        closeVirtualInterface()
-                    }
-                },
-                ROUTE_VERIFY_DELAY_MS
-            )
-            stopForeground(STOP_FOREGROUND_REMOVE)
-            stopSelf()
+            handler.postDelayed(::verifyRetiredRoute, ROUTE_VERIFY_DELAY_MS)
         } catch (error: Throwable) {
             Log.e(TAG, "Failed to retire active VPN route", error)
             closeVirtualInterface()
@@ -159,13 +138,24 @@ class TeslaVirtualIpService : VpnService() {
         }
     }
 
-    private fun failBootstrap(message: String) {
-        Log.e(TAG, message)
-        closeVirtualInterface()
+    private fun verifyRetiredRoute() {
+        // Publish ownership only after the temporary VPN has retired and the address survived.
+        synchronized(DESCRIPTOR_LOCK) {
+            val pending = interfaceDescriptor ?: return
+            if (pending.fileDescriptor.valid() && hasClientAddress()) {
+                dormantDescriptor = pending
+                interfaceDescriptor = null
+            } else {
+                Log.e(TAG, "Dormant Tesla route did not remain registered")
+                closeVirtualInterface()
+            }
+        }
+        stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
 
     private fun closeVirtualInterface() {
+        handler.removeCallbacksAndMessages(null)
         runCatching { interfaceDescriptor?.close() }
             .onFailure { error -> Log.w(TAG, "Failed to close Tesla virtual interface", error) }
         interfaceDescriptor = null
@@ -176,7 +166,6 @@ class TeslaVirtualIpService : VpnService() {
                 }
             dormantDescriptor = null
         }
-        handedOff = false
     }
 
     companion object {
@@ -203,7 +192,7 @@ class TeslaVirtualIpService : VpnService() {
             )
         }
 
-        fun isReady(): Boolean {
+        private fun hasClientAddress(): Boolean {
             return runCatching {
                 Collections.list(NetworkInterface.getNetworkInterfaces())
                     .asSequence()
@@ -212,9 +201,9 @@ class TeslaVirtualIpService : VpnService() {
             }.getOrDefault(false)
         }
 
-        private fun hasOwnedReadyAddress(): Boolean {
+        fun isReady(): Boolean {
             return synchronized(DESCRIPTOR_LOCK) {
-                dormantDescriptor?.fileDescriptor?.valid() == true && isReady()
+                dormantDescriptor?.fileDescriptor?.valid() == true && hasClientAddress()
             }
         }
     }

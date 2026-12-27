@@ -8,6 +8,11 @@
 -keep class com.navipilot.amap2tesla.privileged.** { *; }
 -keep interface com.navipilot.amap2tesla.privileged.** { *; }
 
+# Preserve generated methods of this unusually large data class to avoid ART VerifyError.
+-keep,allowobfuscation class com.jixiexiaoge.drivingassist.CarrotManFields {
+    *;
+}
+
 # CarPlay 协议/JNI/反射回调
 -keep class com.shilapi.xcertplay.** { *; }
 -keep interface com.shilapi.xcertplay.** { *; }

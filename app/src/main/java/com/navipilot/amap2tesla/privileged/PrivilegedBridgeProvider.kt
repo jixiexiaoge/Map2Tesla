@@ -27,11 +27,13 @@ class PrivilegedBridgeProvider : ContentProvider() {
             return Bundle().apply { putBoolean(PrivilegedContract.EXTRA_ACCEPTED, false) }
         }
         val displayBinder = extras.getBinder(PrivilegedContract.EXTRA_DISPLAY_BINDER)
+        val logcatBinder = extras.getBinder(PrivilegedContract.EXTRA_LOGCAT_BINDER)
         val iface = extras.getInt(PrivilegedContract.EXTRA_INTERFACE_VERSION, 0)
         val daemonUid = extras.getInt(PrivilegedContract.EXTRA_DAEMON_UID, callerUid)
         val daemonPid = extras.getInt(PrivilegedContract.EXTRA_DAEMON_PID, -1)
         PrivilegedBridge.onDaemonBindersReceived(
             displayBinder = displayBinder,
+            logcatBinder = logcatBinder,
             ifaceVersion = iface,
             daemonUid = daemonUid,
             daemonPid = daemonPid,

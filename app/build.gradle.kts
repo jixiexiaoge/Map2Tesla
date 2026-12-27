@@ -36,6 +36,7 @@ if (localMfiTestIdentityDir != null) {
 detekt {
     buildUponDefaultConfig = true
     allRules = false
+    baseline = file("detekt-baseline.xml")
     config.setFrom(files("$rootDir/config/detekt/detekt-config.yml"))
 }
 
@@ -57,8 +58,8 @@ android {
         applicationId = "com.jixiexiaoge.map2tesla"
         minSdk = 29
         targetSdk = 35
-        versionCode = 26122001
-        versionName = "7.1"
+        versionCode = 26122701
+        versionName = "8.5"
         resourceConfigurations += listOf("zh", "en")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -123,18 +124,7 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
-    }
-    
-    // Kotlin JVM 目标版本（必须与 Java compileOptions 一致）
-    kotlinOptions {
-        jvmTarget = "11"
-        // 修复 Kotlin 编译器内部错误
-        freeCompilerArgs += listOf(
-            "-Xjvm-default=all",  // 启用 JVM 默认方法
-            "-Xno-call-assertions",  // 减少编译时断言检查
-            "-Xno-param-assertions",
-            "-Xno-receiver-assertions"
-        )
+        isCoreLibraryDesugaringEnabled = true
     }
     
     // Kotlin Compose Compiler配置（Gradle 9.x + Kotlin 2.1）
@@ -198,11 +188,19 @@ android {
             )
         }
     }
-    
-    
 }
 
-
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_11)
+        freeCompilerArgs.addAll(
+            "-Xjvm-default=all",
+            "-Xno-call-assertions",
+            "-Xno-param-assertions",
+            "-Xno-receiver-assertions",
+        )
+    }
+}
 
 dependencies {
 
@@ -225,6 +223,13 @@ dependencies {
     implementation("org.lsposed.hiddenapibypass:hiddenapibypass:4.3")
     implementation("com.linkedin.dexmaker:dexmaker:2.28.3")
     implementation("org.nanohttpd:nanohttpd-websocket:2.3.1")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("androidx.media3:media3-exoplayer:1.4.1")
+    implementation("androidx.media3:media3-ui:1.4.1")
+    implementation("com.github.luben:zstd-jni:1.5.6-9@aar")
+    implementation("org.apache.commons:commons-compress:1.26.2")
+    implementation("com.google.code.gson:gson:2.10.1")
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     implementation("com.jakewharton.timber:timber:5.0.1")
     implementation("org.bouncycastle:bcprov-jdk18on:1.78.1")

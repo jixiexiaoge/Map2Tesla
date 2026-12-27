@@ -6,6 +6,20 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubUpdateManagerTest {
+    @Test
+    fun rejectsTruncatedAndSubstitutedDownloadsEvenAboveOldSizeThreshold() {
+        // Given
+        val size = 200_000L
+        val bytes = ByteArray(32)
+        val expected = "sha256:" + "00".repeat(bytes.size)
+
+        // When / Then
+        ApkVerifier.verifyDownload(size, size, expected, bytes)
+        assertTrue(runCatching { ApkVerifier.verifyDownload(size, size - 1, expected, bytes) }.isFailure)
+        assertTrue(runCatching { ApkVerifier.verifyDownload(size, size, null, bytes) }.isFailure)
+        bytes[0] = 1
+        assertTrue(runCatching { ApkVerifier.verifyDownload(size, size, expected, bytes) }.isFailure)
+    }
 
     @Test
     fun isRemoteNewer_comparesNumericSegmentsAndStripsLeadingV() {

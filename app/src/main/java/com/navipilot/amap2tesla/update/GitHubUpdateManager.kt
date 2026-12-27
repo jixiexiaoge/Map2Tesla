@@ -7,10 +7,10 @@ import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
-import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -22,6 +22,7 @@ data class GitHubReleaseInfo(
     val apkDownloadUrl: String?,
     val apkFileName: String?,
     val apkSizeBytes: Long,
+    val apkDigest: String? = null,
 )
 
 sealed interface UpdateCheckResult {
@@ -46,11 +47,13 @@ object GitHubUpdateManager {
                     setRequestProperty("Accept", "application/vnd.github+json")
                     setRequestProperty("User-Agent", "Map2Tesla-Android/$currentVersion")
                 }
-                val code = connection.responseCode
-                if (code !in 200..299) {
-                    error("GitHub API 返回 HTTP $code")
+                val body = try {
+                    val code = connection.responseCode
+                    check(code in 200..299) { "GitHub API 返回 HTTP $code" }
+                    connection.inputStream.bufferedReader().use { it.readText() }
+                } finally {
+                    connection.disconnect()
                 }
-                val body = connection.inputStream.bufferedReader().use { it.readText() }
                 val json = JSONObject(body)
                 val release = parseRelease(json, Build.SUPPORTED_ABIS.toList())
                 if (isRemoteNewer(currentVersion, release.versionName)) {
@@ -74,44 +77,86 @@ object GitHubUpdateManager {
             val safeName = (release.apkFileName ?: "map2tesla-${release.versionName}.apk")
                 .replace(Regex("[^A-Za-z0-9._-]"), "_")
             val targetFile = File(updatesDir, safeName)
-            val tmpFile = File(updatesDir, "$safeName.part")
+            val tmpFile = File.createTempFile("download-", ".apk", updatesDir)
 
-            val connection = (URL(downloadUrl).openConnection() as HttpURLConnection).apply {
-                instanceFollowRedirects = true
-                connectTimeout = CONNECT_TIMEOUT_MS
-                readTimeout = 30_000
-                setRequestProperty("User-Agent", "Map2Tesla-Android")
-            }
-            val code = connection.responseCode
-            if (code !in 200..299) error("下载失败：HTTP $code")
-            val total = connection.contentLengthLong.takeIf { it > 0L } ?: release.apkSizeBytes
-            var downloaded = 0L
-            var lastPercent = -1
-            connection.inputStream.use { input ->
-                FileOutputStream(tmpFile).use { output ->
-                    val buffer = ByteArray(16 * 1024)
-                    while (true) {
-                        val read = input.read(buffer)
-                        if (read <= 0) break
-                        output.write(buffer, 0, read)
-                        downloaded += read
-                        if (total > 0L) {
-                            val pct = ((downloaded * 100L) / total).toInt().coerceIn(0, 100)
-                            if (pct != lastPercent) {
-                                lastPercent = pct
-                                onProgress(pct)
-                            }
-                        }
-                    }
-                    output.flush()
+            try {
+                var lastError: Throwable? = null
+                val verified = buildCandidateDownloadUrls(downloadUrl).any { candidateUrl ->
+                    ensureActive()
+                    onProgress(0)
+                    runCatching {
+                        downloadCandidate(candidateUrl, tmpFile, release, onProgress)
+                        ApkVerifier.verifyPackage(context, tmpFile, release.versionName)
+                    }.onFailure { lastError = it }.isSuccess
                 }
+                ensureActive()
+                check(verified) {
+                    "下载或校验失败（${lastError?.message ?: "网络异常"}），请用浏览器打开下载页"
+                }
+                check(tmpFile.renameTo(targetFile)) { "保存安装包失败" }
+            } finally {
+                if (tmpFile.exists()) tmpFile.delete()
             }
-            if (targetFile.exists()) targetFile.delete()
-            check(tmpFile.renameTo(targetFile)) { "保存安装包失败" }
             onProgress(100)
             targetFile
         }
     }
+
+    private suspend fun downloadCandidate(
+        url: String,
+        file: File,
+        release: GitHubReleaseInfo,
+        onProgress: (Int) -> Unit,
+    ) {
+        val total = release.apkSizeBytes
+        check(total > 0L) { "缺少官方 APK 大小" }
+        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+            instanceFollowRedirects = true
+            connectTimeout = CONNECT_TIMEOUT_MS
+            readTimeout = 30_000
+            setRequestProperty("User-Agent", "Map2Tesla-Android")
+        }
+        try {
+            val code = connection.responseCode
+            check(code == HttpURLConnection.HTTP_OK) { "下载失败：HTTP $code" }
+            connection.inputStream.use { input ->
+                ApkVerifier.copyVerified(input, file, total, release.apkDigest, onProgress)
+            }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    fun openReleasePage(context: Context, release: GitHubReleaseInfo): Boolean {
+        val url = release.htmlUrl.ifBlank {
+            release.apkDownloadUrl ?: "https://github.com/jixiexiaoge/Map2Tesla/releases/latest"
+        }
+        return runCatching {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+            true
+        }.getOrDefault(false)
+    }
+
+    internal fun buildCandidateDownloadUrls(rawUrl: String): List<String> {
+        val trimmed = rawUrl.trim()
+        if (trimmed.isEmpty()) return emptyList()
+        val result = mutableListOf(trimmed)
+        if (trimmed.startsWith("https://github.com/", ignoreCase = true)) {
+            for (prefix in GITHUB_MIRROR_PREFIXES) {
+                result += "$prefix$trimmed"
+            }
+        }
+        return result
+    }
+
+    private val GITHUB_MIRROR_PREFIXES = listOf(
+        "https://gh-proxy.com/",
+        "https://ghfast.top/",
+        "https://mirror.ghproxy.com/",
+    )
 
     fun installApk(context: Context, apkFile: File): Boolean {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
@@ -144,6 +189,7 @@ object GitHubUpdateManager {
         val releaseNotes = json.optString("body").trim()
         val htmlUrl = json.optString("html_url").trim()
         val assets = json.optJSONArray("assets")
+        val digests = mutableMapOf<String, String>()
         val apkAssets = buildList {
             if (assets != null) {
                 for (i in 0 until assets.length()) {
@@ -152,6 +198,7 @@ object GitHubUpdateManager {
                     val url = asset.optString("browser_download_url")
                     if (name.endsWith(".apk", ignoreCase = true) && url.isNotBlank()) {
                         add(Triple(name, url, asset.optLong("size", 0L)))
+                        digests[url] = asset.optString("digest")
                     }
                 }
             }
@@ -166,6 +213,7 @@ object GitHubUpdateManager {
             apkDownloadUrl = chosen?.second,
             apkFileName = chosen?.first,
             apkSizeBytes = chosen?.third ?: 0L,
+            apkDigest = chosen?.second?.let(digests::get),
         )
     }
 
@@ -184,7 +232,7 @@ object GitHubUpdateManager {
         } ?: apkAssets.firstOrNull { (name, _, _) ->
             val lower = name.lowercase()
             lower.contains("universal") || (!lower.contains("arm64") && !lower.contains("armeabi") && !lower.contains("armv7"))
-        } ?: apkAssets.firstOrNull()
+        }
     }
 
     internal fun isRemoteNewer(currentVersion: String, remoteVersion: String): Boolean {

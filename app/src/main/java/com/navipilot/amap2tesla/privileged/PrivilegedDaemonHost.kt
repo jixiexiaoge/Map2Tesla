@@ -53,6 +53,7 @@ object PrivilegedDaemonHost {
         )
 
         val displayService = PrivilegedDisplayService()
+        val logcatService = PrivilegedLogcatService()
         val workerPool = Executors.newCachedThreadPool { task ->
             Thread(task, "PrivilegedDaemonWorker").apply { isDaemon = true }
         }
@@ -82,7 +83,7 @@ object PrivilegedDaemonHost {
 
         workerPool.execute {
             repeat(5) { attempt ->
-                val err = pushBinders(sysCtx, targetPackage, displayService)
+                val err = pushBinders(sysCtx, targetPackage, displayService, logcatService)
                 if (err == null) {
                     Log.i(TAG, "Initial pushBinders succeeded on attempt=$attempt")
                     return@execute
@@ -101,7 +102,7 @@ object PrivilegedDaemonHost {
                     break
                 }
                 workerPool.execute {
-                    handleClient(client, sysCtx, targetPackage, launchedApkPath, displayService, serverSocket)
+                    handleClient(client, sysCtx, targetPackage, launchedApkPath, displayService, logcatService, serverSocket)
                 }
             }
         }, "PrivilegedDaemonAccept").apply {
@@ -149,6 +150,7 @@ object PrivilegedDaemonHost {
         targetPackage: String,
         launchedApkPath: String?,
         displayService: PrivilegedDisplayService,
+        logcatService: PrivilegedLogcatService,
         serverSocket: ServerSocket,
     ) {
         client.use { sock ->
@@ -175,7 +177,7 @@ object PrivilegedDaemonHost {
                         val prev = lastBindPushMs.get()
                         if (now - prev >= 300L) {
                             lastBindPushMs.set(now)
-                            val err = pushBinders(sysCtx, targetPackage, displayService)
+                            val err = pushBinders(sysCtx, targetPackage, displayService, logcatService)
                             if (err == null) {
                                 writeLine(
                                     sock,
@@ -209,10 +211,12 @@ object PrivilegedDaemonHost {
         sysCtx: Context,
         targetPackage: String,
         displayService: PrivilegedDisplayService,
+        logcatService: PrivilegedLogcatService,
     ): String? {
         val authority = "$targetPackage.privileged"
         val extras = Bundle().apply {
             putBinder(PrivilegedContract.EXTRA_DISPLAY_BINDER, displayService.asBinder())
+            putBinder(PrivilegedContract.EXTRA_LOGCAT_BINDER, logcatService.asBinder())
             putInt(PrivilegedContract.EXTRA_INTERFACE_VERSION, PrivilegedContract.INTERFACE_VERSION)
             putInt(PrivilegedContract.EXTRA_DAEMON_UID, Process.myUid())
             putInt(PrivilegedContract.EXTRA_DAEMON_PID, Process.myPid())

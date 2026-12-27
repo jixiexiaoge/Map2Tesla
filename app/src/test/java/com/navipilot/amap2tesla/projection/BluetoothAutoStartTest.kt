@@ -5,6 +5,24 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BluetoothAutoStartTest {
+    @Test
+    fun disconnectInvalidatesPendingStartupAndReconnectInvalidatesDelayedStop() {
+        // Given
+        val sessions = BluetoothSession()
+        val start = sessions.advance()
+
+        // When
+        val stop = sessions.advance()
+        assertFalse(sessions.isCurrent(start))
+        assertTrue(sessions.isCurrent(stop))
+        val reconnect = sessions.advance()
+
+        // Then
+        assertFalse(sessions.isCurrent(stop))
+        assertFalse(sessions.isCurrent(start))
+        assertTrue(sessions.isCurrent(reconnect))
+    }
+
 
     @Test
     fun matchesConfiguredDevice_requiresEnabledAndCaseInsensitiveMacMatch() {

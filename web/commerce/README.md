@@ -1,4 +1,4 @@
-# 特投屏5.0 官网与自愿赞助服务
+# 特投屏官网与自愿赞助服务
 
 这个 Flask 服务独立于旧的 `web/app.py`。它使用 SQLite，提供产品官网、使用指南、自愿赞助、更新发布与历史订单兼容 API。
 
@@ -6,7 +6,7 @@
 新版“赞助”页面需部署本目录的新代码与 `catalog.json`，再重启服务；旧服务器未升级时，App 会提示赞助暂不可用，但不影响任何免费功能。
 5.0.2 提供 5、15、25、55 元四档支付宝赞助，代码为 `sponsor_5`、`sponsor_15`、`sponsor_25`、`sponsor_55`。原三档赞助计划仅保留以处理历史订单，不再用于创建新订单。请同步更新代码与目录；如果设置了 `CATALOG_PATH`，须更新其指向的目录文件。部署后检查 `/api/v1/sponsorships` 返回四档金额（单位：分）为 500、1500、2500、5500。缺少新选项时不可直接复用旧代码或修改历史订单金额。
 `sponsor_` 前缀选项是纯赞助，付款不会创建或延长 License；历史计划和权益接口保留用于旧版兼容，不删除任何旧会员或订单数据。
-特别感谢 **程序媛小姐姐**及其 [xcertplay](https://github.com/shilapi/xcertplay) 项目。应用内 CarPlay 能力基于该开源项目进行适配与完善；许可证见仓库根目录及 `carplay-shared/LICENSE`。
+历史版本的 CarPlay 适配曾参考 **程序媛小姐姐**的 [xcertplay](https://github.com/shilapi/xcertplay) 项目。当前版本已移除内置 CarPlay，保留[第三方许可声明](../../app/src/main/assets/third_party_licenses/)。
 
 启用赞助收款时，只在服务部署环境设置 `ZPAY_PID`、`ZPAY_KEY`、`APP_PUBLIC_URL` 等变量。不要将真实商户密钥、管理员密码、会话密钥或生产数据库放入源码、镜像或 Git。赞助配置不可用时不影响任何免费投屏功能。
 
