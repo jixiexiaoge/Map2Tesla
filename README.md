@@ -1,30 +1,50 @@
 <div align="center">
 
-# 特投屏 8.5 · Map2Tesla
+# Map2Tesla · 特投屏
 
-### 特斯拉高清双屏投屏 + OpenPilot 智能领航引擎 · Tesla HD Dual-Screen Casting + OpenPilot Pilot Engine
+**把手机里的地图放到特斯拉大屏上，直接在车机浏览器里点按、拖动、切换应用。**
 
-**免 Root · 免 Shizuku · 双屏画中画 · 车机通知横幅 · 高德/腾讯双地图领航 · 自动超车 & 智能调速 · 语音播报 & 行车记录 · 永久免费**
+Use Android apps in your Tesla browser. No car-side install, no hardware changes.
 
-**No Root · No Shizuku · Dual-Screen PiP · Car Notification Banner · Amap/Tencent Dual-Map Pilot · Auto Overtake & Smart Speed · Voice & Dashcam · Free Forever**
+[![Map2Tesla 实车投屏：左侧保留特斯拉车辆信息，右侧浏览器显示 Android 地图](images/map2tesla-cover.jpg)](images/map2tesla-cover.jpg)
 
-[![Source](https://img.shields.io/badge/Source-8.5-0EA5E9?style=for-the-badge)](https://github.com/jixiexiaoge/Map2Tesla/tree/v8.5)
-[![Resolution](https://img.shields.io/badge/Tesla%20HD-1168×912%20@%20180--300dpi-6366F1?style=for-the-badge)](#核心亮点)
-[![Android](https://img.shields.io/badge/Android-10%2B%20(arm64)-3DDC84?style=for-the-badge)](#快速上手)
-[![License](https://img.shields.io/badge/License-GPL--3.0-F59E0B?style=for-the-badge)](LICENSE)
+[![Download APK v8.5 arm64](https://img.shields.io/badge/Download_APK-v8.5_arm64-087F70?style=for-the-badge&logo=android&logoColor=white)](https://github.com/jixiexiaoge/Map2Tesla/releases/download/v8.5/Map2Tesla-v8.5-arm64.apk)
+[![GitHub Stars](https://img.shields.io/github/stars/jixiexiaoge/Map2Tesla?style=for-the-badge&color=F3B547)](https://github.com/jixiexiaoge/Map2Tesla/stargazers)
+[![Fork on GitHub](https://img.shields.io/badge/Fork_on-GitHub-263445?style=for-the-badge&logo=github)](https://github.com/jixiexiaoge/Map2Tesla/fork)
 
-**[中文介绍](#-中文介绍)** · **[English Guide](#-english-guide)** · **[Download Release APK](https://github.com/jixiexiaoge/Map2Tesla/releases)** · **[Issues & Feedback](https://github.com/jixiexiaoge/Map2Tesla/issues)** · **[Email: zhudongjer@gmail.com](mailto:zhudongjer@gmail.com)**
+**[下载最新版 · Releases](https://github.com/jixiexiaoge/Map2Tesla/releases/latest) · [快速上手](#start) · [English](#english) · [参与开发 · Contribute](#contribute) · [GPL-3.0](LICENSE)**
 
 </div>
 
 ---
 
-## 🇨🇳 中文介绍
+## 一块大屏，两种用法
 
-> **特投屏 8.5（Map2Tesla）** 是一款集 **特斯拉本地高清虚拟屏投屏** 与 **OpenPilot 智能领航伴侣** 于一体的 Android 车载引擎。
-> 车机端**无需安装任何软件、无需拆车改硬件**——打开内置浏览器访问固定地址 `http://6.6.6.6:8080`，即可在大屏上流畅使用高德地图、腾讯地图、抖音影音等安卓应用；同时内置**「领航」独立页面**，自动识别高德车机版 / 腾讯地图车机版导航数据并通过 `7000 / 7714 / 7706` 端口与局域网 OpenPilot 设备实时互联。
->
-> **承诺永久免费、无会员、无时长限制、无任何广告。**
+| 在浏览器里切换应用 · App dock | 在车机上看地图 · In-car map |
+| :--- | :--- |
+| [![浏览器左侧应用栏与长途路线规划](images/browser-dock.jpg)](images/browser-dock.jpg) | [![特斯拉屏幕实拍，浏览器内显示立体道路和楼宇](images/tesla-map.jpg)](images/tesla-map.jpg) |
+| 常用应用放进侧栏，直接点图标切换。 | 地图由手机运行，车机只需打开网页。 |
+
+<sub>实车照片和浏览器截图来自项目早期版本，界面以当前 APK 为准。点击图片可放大。</sub>
+
+手机为投屏应用单独创建虚拟屏，不需要把整个手机桌面镜像到车上。**免费、无广告、无时长限制**，投屏画面走本地热点或局域网，不需要账号或自建服务器。
+
+- **地图不让位**：把第二个应用放进可拖动的画中画，主副屏可以交换。6 个应用槽位可以分别调字号。
+- **上车少点几次**：绑定车载蓝牙后可自动启动投屏，断开后延时停止。Intel 车机沿用 MJPEG，浏览器断流后可重连。
+- **有 OpenPilot 才需要打开「领航」**：连接兼容设备后，可接收高德或腾讯车机版导航数据、查看仪表和回放行程。普通投屏不需要 OpenPilot。
+
+<a id="start"></a>
+
+### 三步上手
+
+1. **手机安装**：[下载 v8.5 APK（arm64，约 4.7 MiB）](https://github.com/jixiexiaoge/Map2Tesla/releases/download/v8.5/Map2Tesla-v8.5-arm64.apk)。推荐 Android 12+，在「准备」页按提示开启无线调试并配对，无需 Root 或 Shizuku。Android 10/11 投屏需要已运行的特权服务或已授权的 Root 环境。
+2. **选一个应用**：在「投屏」页添加地图，选择 Tesla 模式，首次按提示授权并启动投屏。
+3. **车机打开网页**：连接手机热点，在车机浏览器输入 `http://6.6.6.6:8080` 并收藏。也可以选局域网模式，使用手机上显示的实际地址。
+
+> 请停车后操作，仅在可信网络中使用。通知横幅默认关闭，开启后同一网络中能访问投屏页面的设备也可能看到通知。领航功能不能替代驾驶员判断。
+
+<details>
+<summary>版本记录 · v8.5 与历史功能变更</summary>
 
 ### v8.5 更新亮点
 
@@ -75,20 +95,26 @@
 - **车载蓝牙无感自动启停 & 静默防外放（`QuietSpeakerGuard`）**：上车连蓝牙自动开投、下车断开延时停投，投屏期间自动静音手机扬声器外放（蓝牙音频正常放行）。
 - **原生内置无线 ADB & 应用内 GitHub 更新**：彻底摆脱 Stellar / Shizuku 第三方依赖，支持应用内一键检测并下载最新 GitHub Release APK。
 
-### 快速上手（3 步开屏）
-
-1. **无线激活虚拟屏（Android 12+）**：停车后打开特投屏 **准备** 页，开启手机「开发者选项 → 无线调试」，在 App 内配对并激活。Android 10/11 可安装应用，但投屏需要已运行的特权服务或已授权的 Root 环境。
-2. **选择应用与连接方式**：进入 **投屏** 页，在 6 个自定义槽位中添加想投屏的应用，选择 **Tesla 固定地址模式** 或 **局域网模式**（也可绑定车载蓝牙实现上车自动启停）。
-3. **车机浏览器打开即用**：点击 **免费开始投屏**，在特斯拉浏览器打开 `http://6.6.6.6:8080`（或局域网地址）即可畅享大屏与触控反控。
+</details>
 
 ---
 
-## 🇬🇧 English Guide
+<a id="english"></a>
 
-> **Map2Tesla 8.5** combines a **local HD Android virtual-display casting engine** for the Tesla in-car browser with an integrated **OpenPilot Pilot Companion**.
-> **No car-side app installation, no hardware modification, no root, and no Shizuku/Stellar required.** Open `http://6.6.6.6:8080` in the Tesla browser for dual-screen PiP casting, and use the dedicated **Pilot** tab to automatically bridge Amap Auto / Tencent Auto navigation data to your LAN OpenPilot device over ports `7000 / 7714 / 7706`.
->
-> **Free forever · No subscriptions · No time limits · Zero ads · 100% local LAN/hotspot traffic.**
+## English Guide
+
+Map2Tesla runs selected apps on a separate Android display instead of mirroring your whole phone. Keep a map open, drag a second app into picture-in-picture, and control both from the Tesla touchscreen. The MJPEG stream stays on your local network and works with Intel-based Tesla browsers. **No subscription, account or server required.**
+
+### Quick start
+
+1. Park first. [Install the arm64 APK](https://github.com/jixiexiaoge/Map2Tesla/releases/download/v8.5/Map2Tesla-v8.5-arm64.apk). On Android 12+, open **Setup** and pair via **Wireless debugging** without root. Android 10/11 require an existing privileged daemon or authorized root access.
+2. Under **Cast**, pick an app, select **Tesla** mode, grant the requested permission and start casting.
+3. Connect the car to your phone hotspot and bookmark `http://6.6.6.6:8080`. On a trusted LAN, use the address shown in the app instead.
+
+Bluetooth auto-start and the OpenPilot companion are optional. Notification banners are off by default; other devices on the same network may see them if enabled. Set up while parked and stay attentive when driving.
+
+<details>
+<summary>Release notes and feature details</summary>
 
 ### What's New in v8.5
 
@@ -131,20 +157,22 @@
 | **Fixed Tesla URL** | `http://6.6.6.6:8080` (Tesla Mode) or auto-detected LAN IPv4 | Bookmark once in the Tesla browser; non-persistent VPN setup never routes normal phone traffic |
 | **Compact & Fast** | R8-shrunk arm64 Release APK (with Media3 & Pilot engine) | Built-in GitHub Release update checker |
 
-### Quick Start (3 Steps)
-
-> **Requirements**: Android 10+ (`arm64-v8a` default) and a modern browser. Built-in wireless pairing requires Android 12+. On Android 10/11, casting requires an existing privileged daemon or authorized root access.
-
-1. **Activate Built-in Virtual Display Daemon (One-Time Setup)**  
-   Open the **Setup** tab, enable **Developer Options → Wireless Debugging**, and pair once inside Map2Tesla.
-2. **Pick Apps & Connection Mode**  
-   Switch to the **Cast** tab, assign up to **6 custom app slots**, and choose **Tesla Fixed IP** (`http://6.6.6.6:8080`) or **LAN IP**. Optionally bind your car's Bluetooth device for automatic start/stop.
-3. **Open in Tesla Browser**  
-   Tap **Start Casting** (ensure phone hotspot is active and connected in Tesla Mode), then open `http://6.6.6.6:8080` in the Tesla browser.
+</details>
 
 ---
 
-## 技术架构一览 · Architecture
+<a id="contribute"></a>
+
+## 一起改进 · Contribute
+
+**用过这款车机？** 欢迎 [分享兼容性反馈](https://github.com/jixiexiaoge/Map2Tesla/issues/new)：手机型号、Android 版本、车机处理器（Intel / AMD）、连接模式，以及哪些操作成功或失败。截图请遮住车牌、位置和通知。觉得有用，欢迎点一下 **Star**。
+
+**想试试自己的设计？** [Fork 项目](https://github.com/jixiexiaoge/Map2Tesla/fork)，从 [浏览器播放器](app/src/main/assets/amap2tesla_player.html) 和 [交互测试](app/src/test/js/player.test.cjs) 入手。只改播放器时，用 Node.js 就能先跑测试，无需连接车机。
+
+**First contribution?** [Report a device combination](https://github.com/jixiexiaoge/Map2Tesla/issues/new) or [fork the repo](https://github.com/jixiexiaoge/Map2Tesla/fork) and try the player tests below. For UI changes, include a before/after screenshot with personal information removed.
+
+<details>
+<summary>技术架构一览 · Architecture</summary>
 
 ```text
 ┌──────────────────────────────────────────────────────────────────────┐
@@ -176,6 +204,8 @@
 ```
 
 ---
+
+</details>
 
 ## 开发者构建指南 · Build From Source
 
