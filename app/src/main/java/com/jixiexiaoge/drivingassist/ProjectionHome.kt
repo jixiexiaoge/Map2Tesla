@@ -374,10 +374,46 @@ fun ProjectionHome() = CompositionLocalProvider(
                     )
                 }
             }
+            ExitButton(Modifier.weight(1f))
         }
     }
     if (showSponsorQrDialog) {
         SponsorQrDialog(onDismiss = { showSponsorQrDialog = false })
+    }
+}
+
+@Composable
+private fun ExitButton(modifier: Modifier) {
+    val exit = androidx.lifecycle.viewmodel.compose.viewModel<ExitViewModel>()
+    var confirm by remember { mutableStateOf(false) }
+    Column(
+        modifier = modifier.clip(RoundedCornerShape(12.dp)).clickable { confirm = true }.heightIn(min = 56.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(painterResource(R.drawable.ic_tab_exit), null, Modifier.size(24.dp), tint = MinimalError)
+        Text(tr("彻底退出", "Exit"), color = MinimalError, style = MaterialTheme.typography.labelSmall)
+    }
+    if (confirm) {
+        AlertDialog(
+            onDismissRequest = { confirm = false },
+            title = { Text(tr("彻底退出？", "Exit completely?")) },
+            text = {
+                Text(tr(
+                    "将停止投屏、领航和特权服务，并强制关闭本次投屏使用过的应用（含画中画）。导航和播放会中断，未保存的内容可能丢失。",
+                    "Stop casting, Pilot and the privileged service, and force-stop apps used in this session, " +
+                        "including PiP. Navigation and playback will stop. Unsaved work may be lost.",
+                ))
+            },
+            confirmButton = {
+                TextButton(onClick = { confirm = false; exit.start() }) {
+                    Text(tr("确认退出", "Exit"), color = MinimalError)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirm = false }) { Text(tr("取消", "Cancel")) }
+            },
+        )
     }
 }
 
@@ -444,7 +480,7 @@ private fun rememberSetupChecks(
             detail = when {
                 launchableApps == null -> tr("正在检查应用…", "Checking apps…")
                 launchableApps.isEmpty() -> tr("请先安装至少一个可启动的应用", "Install at least one launchable app")
-                else -> tr("可在投屏页的六个位置选择应用，无需预装车机地图", "Pick up to 6 apps on the Cast tab")
+                else -> tr("在投屏页选择桌面应用，无需预装车机地图", "Choose desktop apps on the Cast tab")
             },
         ),
         SetupCheck(
@@ -886,12 +922,15 @@ internal fun ProjectionPage(
         UsageNoticeCard()
         GlassCard {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(tr("投屏应用", "Apps"), color = MinimalInk, fontWeight = FontWeight.Bold)
+                Text(tr("车机桌面应用", "Desktop apps"), color = MinimalInk, fontWeight = FontWeight.Bold)
                 Text(
                     if (running || preparing) {
                         tr("停止投屏后可编辑应用和 DPI。", "Stop casting to edit apps and DPI.")
                     } else {
-                        tr("点应用选择投屏，点编辑更换应用或调整 DPI。", "Tap an app to select it. Edit to change apps or DPI.")
+                        tr(
+                            "点＋添加到车机桌面，填满后自动增加一行。点编辑更换应用或调整 DPI。",
+                            "Tap + to add desktop apps. More slots appear as needed. Edit to change apps or DPI.",
+                        )
                     },
                     color = MinimalSecondaryInk,
                     style = MaterialTheme.typography.bodySmall,
@@ -1252,7 +1291,7 @@ private fun AppGrid(
     onSelect: (ProjectionAppChoice) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(ItemGap)) {
-        apps.chunked(3).forEach { rowApps ->
+        apps.chunked(StartupApp.GRID_COLUMNS).forEach { rowApps ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(ItemGap),
@@ -2108,6 +2147,7 @@ private fun ProjectionSummary(
 private fun phaseTitle(phase: ProjectionState.Phase, name: String) = when (phase) {
     ProjectionState.Phase.STARTING -> tr("正在准备投屏", "Starting")
     ProjectionState.Phase.WAITING -> tr("等待浏览器画面", "Waiting for video")
+    ProjectionState.Phase.DESKTOP -> tr("车机桌面已连接", "Desktop connected")
     ProjectionState.Phase.LIVE -> tr("$name · 已出画", "$name · Live")
     ProjectionState.Phase.SLEEPING -> tr("待机中，打开车机浏览器唤醒", "Sleeping · open browser to wake")
     ProjectionState.Phase.RECOVERING -> tr("正在恢复虚拟屏", "Restoring display")
@@ -2478,7 +2518,7 @@ private fun rememberProjectionApps(context: Context, apps: List<ProjectionAppCho
     }
     val slotLabel = tr("自定义", "Slot")
     return remember(apps, revision, slotLabel) {
-        (0 until CUSTOM_PROJECTION_APP_SLOTS).map { slotIndex ->
+        StartupApp.slotIndices(prefs.all.keys).map { slotIndex ->
             val pkg = prefs.getString(customAppPackageKey(slotIndex), null)?.takeIf { it.isNotBlank() }
             val dpi = prefs.getInt(customAppDpiKey(slotIndex), DEFAULT_SLOT_DPI)
                 .takeIf { it in MIN_SLOT_DPI..MAX_SLOT_DPI } ?: DEFAULT_SLOT_DPI
@@ -2553,7 +2593,7 @@ private fun loadLaunchableApps(context: Context): List<ProjectionAppChoice> {
 private fun saveCustomProjectionApp(context: Context, slotIndex: Int, app: ProjectionAppChoice) {
     val prefs = context.getSharedPreferences(PREF_CUSTOM_PROJECTION_APPS, Context.MODE_PRIVATE)
     prefs.edit().apply {
-        (0 until CUSTOM_PROJECTION_APP_SLOTS).forEach { index ->
+        StartupApp.slotIndices(prefs.all.keys).forEach { index ->
             if (index != slotIndex && prefs.getString(customAppPackageKey(index), null) == app.packageName) {
                 remove(customAppPackageKey(index))
                 remove(customAppLabelKey(index))
@@ -2602,7 +2642,6 @@ private fun Throwable.rootMessage(): String {
     return current.message ?: current.javaClass.simpleName
 }
 
-private const val CUSTOM_PROJECTION_APP_SLOTS = StartupApp.SLOT_COUNT
 private const val DEFAULT_SLOT_DPI = 240
 private const val MIN_SLOT_DPI = 120
 private const val MAX_SLOT_DPI = 480

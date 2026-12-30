@@ -553,9 +553,10 @@ class PrivilegedDisplayService : IPrivilegedDisplayService.Stub() {
 
         // Best-effort compat overrides so portrait-locked apps reflow natively on car widescreen.
         if (PACKAGE_NAME_PATTERN.matches(pkg)) {
-            shell("am compat enable FORCE_RESIZE_APP $qPkg")
-            shell("am compat enable OVERRIDE_ANY_ORIENTATION $qPkg")
-            shell("am compat enable OVERRIDE_MIN_ASPECT_RATIO $qPkg")
+            // Reapplying even an existing override kills the app by default, including on watchdog recovery.
+            shell("am compat enable --no-kill FORCE_RESIZE_APP $qPkg")
+            shell("am compat enable --no-kill OVERRIDE_ANY_ORIENTATION $qPkg")
+            shell("am compat enable --no-kill OVERRIDE_MIN_ASPECT_RATIO $qPkg")
             movePhoneTasksToDisplay(pkg, displayId)
         }
 

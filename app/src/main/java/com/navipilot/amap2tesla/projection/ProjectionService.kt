@@ -39,6 +39,7 @@ import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.abs
+import kotlinx.coroutines.CompletableDeferred
 
 enum class SwipeDirection(
     val label: String,
@@ -125,6 +126,7 @@ class ProjectionService : Service() {
     private val pipLock = Any()
     private val recentPackagesLock = Any()
     private val recentPackages = LinkedHashSet<String>()
+    private val stopped = CompletableDeferred<Unit>()
     private val displayIdleTracker = DisplayIdleTracker()
     @Volatile
     private var displaySleeping = false
@@ -263,7 +265,6 @@ class ProjectionService : Service() {
                     ?.takeIf { it.isNotBlank() }
                 ProjectionState.currentPackageName = projectionPackageName
                 ProjectionState.currentActivityClassName = projectionActivityClassName
-                recordRecentPackage(projectionPackageName)
                 requestedWidth = intent?.getIntExtra(EXTRA_DISPLAY_WIDTH, DEFAULT_DISPLAY_WIDTH)
                     ?.takeIf { it >= MIN_VIEWPORT_WIDTH }
                     ?: DEFAULT_DISPLAY_WIDTH
@@ -326,6 +327,7 @@ class ProjectionService : Service() {
             TeslaVirtualIpService.stop(this)
         }
         super.onDestroy()
+        stopped.complete(Unit)
     }
 
     private fun bindPrivilegedService(failIfUnavailable: Boolean = true) {
@@ -673,6 +675,7 @@ class ProjectionService : Service() {
                 error(msg)
             }
 
+            recordRecentPackage(projectionPackageName)
             val oldEncoder = encoder
             encoder = newEncoder
             displayId = newDisplayId
@@ -893,7 +896,7 @@ class ProjectionService : Service() {
     ) {
         val prefs = slotPrefs
         var targetDpi = DISPLAY_DENSITY_DPI
-        for (slotIndex in 0 until 6) {
+        for (slotIndex in StartupApp.slotIndices(prefs.all.keys)) {
             val slotPkg = prefs.getString("slot_${slotIndex}_package", null)
             if (slotPkg == packageName) {
                 val customDpi = prefs.getInt("slot_${slotIndex}_dpi", 0)
@@ -990,6 +993,7 @@ class ProjectionService : Service() {
 
     private fun recordRecentPackage(packageName: String) {
         if (packageName.isBlank() || packageName == this.packageName) return
+        projectedApps.add(packageName)
         synchronized(recentPackagesLock) {
             recentPackages.remove(packageName)
             recentPackages.add(packageName)
@@ -1020,6 +1024,7 @@ class ProjectionService : Service() {
                 switchProjectionPackage(fallback, null)
             }
         }
+        if (stopped) projectedApps.remove(packageName)
         return stopped
     }
 
@@ -1059,7 +1064,7 @@ class ProjectionService : Service() {
     private fun buildProjectionAppsJson(): String {
         val array = org.json.JSONArray()
         val prefs = slotPrefs
-        for (slotIndex in 0 until 6) {
+        for (slotIndex in StartupApp.slotIndices(prefs.all.keys)) {
             val pkg = prefs.getString("slot_${slotIndex}_package", null)?.takeIf { it.isNotBlank() }
             if (pkg != null) {
                 val installed = isPackageInstalled(pkg)
@@ -1114,7 +1119,6 @@ class ProjectionService : Service() {
             Log.w(TAG, "Cannot launch uninstalled PiP package $packageName")
             return false
         }
-        recordRecentPackage(packageName)
         val remote = privileged ?: return false
         return try {
             pipExecutor.execute {
@@ -1175,6 +1179,7 @@ class ProjectionService : Service() {
                         }
                         return@synchronized
                     }
+                    recordRecentPackage(packageName)
                     pipPackageName = packageName
                     pipActivityClassName = activityClassName
                     ProjectionState.pipPackageName = packageName
@@ -1509,6 +1514,15 @@ class ProjectionService : Service() {
     companion object {
         @Volatile
         private var activeInstance: WeakReference<ProjectionService>? = null
+        // The service can be recreated when switching apps. Keep successful launches until explicit exit.
+        private val projectedApps = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+        internal suspend fun stopForExit(context: Context): Set<String> {
+            val service = activeInstance?.get()
+            stop(context)
+            service?.stopped?.await()
+            return projectedApps.toSet().also { projectedApps.clear() }
+        }
         private const val TOUCHPAD_GESTURE_ID_BASE = 10_000
         private const val PIP_GESTURE_ID_OFFSET = 5_000
         internal const val SWIPE_STEPS = 10

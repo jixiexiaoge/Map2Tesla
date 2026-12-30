@@ -2,7 +2,7 @@ package com.navipilot.amap2tesla
 
 object ProjectionState {
     private const val HEARTBEAT_EXPIRY_MS = 5_000L
-    enum class Phase { IDLE, STARTING, WAITING, LIVE, SLEEPING, RECOVERING }
+    enum class Phase { IDLE, STARTING, WAITING, DESKTOP, LIVE, SLEEPING, RECOVERING }
 
     @Volatile
     var sleeping = false
@@ -21,6 +21,13 @@ object ProjectionState {
     @Volatile
     private var confirmedAt = -1L
 
+    @Volatile
+    private var desktopAt = -1L
+
+    fun confirmDesktop(now: Long) {
+        if (running && !sleeping && displayId != null) desktopAt = now
+    }
+
     fun confirmFrame(id: Int, now: Long) {
         if (id != displayId || !running || sleeping) return
         confirmedDisplay = id
@@ -32,8 +39,8 @@ object ProjectionState {
         sleeping -> Phase.SLEEPING
         accessUrl == null -> Phase.STARTING
         displayId == null -> Phase.RECOVERING
-        confirmedDisplay != displayId -> Phase.WAITING
-        now - confirmedAt in 0L..HEARTBEAT_EXPIRY_MS -> Phase.LIVE
+        desktopAt >= 0 && desktopAt > confirmedAt && now - desktopAt in 0L..HEARTBEAT_EXPIRY_MS -> Phase.DESKTOP
+        confirmedDisplay == displayId && now - confirmedAt in 0L..HEARTBEAT_EXPIRY_MS -> Phase.LIVE
         else -> Phase.WAITING
     }
 
@@ -49,7 +56,10 @@ object ProjectionState {
     @Volatile
     var displayId: Int? = null
         set(value) {
-            if (field != value) confirmedDisplay = null
+            if (field != value) {
+                confirmedDisplay = null
+                desktopAt = -1L
+            }
             field = value
         }
 

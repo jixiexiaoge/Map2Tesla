@@ -10,6 +10,24 @@ class ProjectionStateTest {
     fun cleanup() = ProjectionState.reset()
 
     @Test
+    fun desktopHeartbeatIsNotAVideoConfirmationAndExpires() {
+        // Given
+        ProjectionState.running = true
+        ProjectionState.accessUrl = "local"
+        ProjectionState.displayId = 2
+        ProjectionState.confirmFrame(2, 100)
+
+        // When
+        ProjectionState.confirmDesktop(200)
+
+        // Then
+        assertEquals(Phase.DESKTOP, ProjectionState.phase(300))
+        assertEquals(Phase.WAITING, ProjectionState.phase(6_000))
+        ProjectionState.confirmFrame(2, 6_100)
+        assertEquals(Phase.LIVE, ProjectionState.phase(6_200))
+    }
+
+    @Test
     fun liveRequiresRecentBrowserConfirmationForCurrentDisplay() {
         // Given
         ProjectionState.running = true

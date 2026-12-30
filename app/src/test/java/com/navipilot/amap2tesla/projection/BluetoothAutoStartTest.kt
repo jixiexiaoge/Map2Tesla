@@ -8,6 +8,17 @@ import org.junit.Test
 
 class BluetoothAutoStartTest {
     @Test
+    fun desktopGridGrowsAndPreservesSparseSlotsForBluetoothLaunch() {
+        // Given
+        val keys = (0..5).map { "slot_${it}_package" }.toSet()
+
+        // When / Then
+        assertEquals(0..8, StartupApp.slotIndices(keys))
+        assertEquals(0..8, StartupApp.slotIndices(setOf("slot_8_package", "slot_9_dpi")))
+        assertEquals(0..5, StartupApp.slotIndices(keys - "slot_2_package"))
+    }
+
+    @Test
     fun customAppSurvivesBluetoothStartupAndMissingPinNeverLaunchesAnotherApp() {
         // Given
         val slots = listOf("map", "music", "podcast")

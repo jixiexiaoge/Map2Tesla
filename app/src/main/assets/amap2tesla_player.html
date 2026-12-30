@@ -214,154 +214,176 @@
         min-height: auto;
       }
     }
-    /* 左侧 Dock 栏样式 */
+    :root {
+      --dock-left: max(10px, env(safe-area-inset-left));
+      --dock-bottom: max(10px, env(safe-area-inset-bottom));
+      --dock-clearance: calc(var(--dock-left) + 58px);
+    }
+    #desktop {
+      position: fixed;
+      inset: 0;
+      z-index: 4;
+      overflow-y: auto;
+      padding: max(20px, env(safe-area-inset-top)) max(var(--dock-clearance), env(safe-area-inset-right))
+        max(18px, env(safe-area-inset-bottom)) var(--dock-clearance);
+      background: #101216;
+      user-select: none;
+      touch-action: pan-y;
+    }
+    #desktop:not([hidden]) {
+      display: flex;
+      flex-direction: column;
+    }
+    .desktop-wallpaper {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: -1;
+      pointer-events: none;
+    }
+    .desktop-content {
+      width: min(100%, 680px);
+      margin: auto;
+      text-align: center;
+    }
+    .desktop-time {
+      display: flex;
+      justify-content: center;
+      align-items: baseline;
+      gap: 16px;
+      white-space: nowrap;
+    }
+    #desktopClock {
+      font-size: clamp(26px, 5vh, 44px);
+      font-weight: 400;
+      line-height: 1.1;
+      letter-spacing: -.025em;
+      font-variant-numeric: tabular-nums;
+    }
+    #desktopDate, #desktopHint, #desktopConnection {
+      color: #c6ccd5;
+      font-size: clamp(13px, 2vh, 17px);
+    }
+    #desktopApps {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: clamp(6px, 3vh, 30px) 0;
+      margin: clamp(14px, 5vh, 48px) auto 0;
+    }
+    .desktop-app {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: clamp(6px, 1.2vh, 11px);
+      width: 33.33%;
+      padding: clamp(4px, 1vh, 10px) 4px;
+      font: inherit;
+      color: white;
+      background: transparent;
+      border: 0;
+      border-radius: 18px;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+    @media (max-width: 520px) {
+      #desktop { padding-right: max(12px, env(safe-area-inset-right)); }
+      .desktop-time { gap: 10px; }
+    }
+    @media (max-height: 520px) {
+      #desktop { padding-block: 12px; }
+      #desktopApps { row-gap: 4px; margin-top: 12px; }
+    }
+    .desktop-app:active, .desktop-app:focus-visible { background: #ffffff17; }
+    .desktop-app img, .desktop-badge {
+      width: clamp(48px, min(14vw, 11vh), 80px);
+      height: clamp(48px, min(14vw, 11vh), 80px);
+      border-radius: 24%;
+      object-fit: contain;
+      pointer-events: none;
+    }
+    .desktop-badge {
+      align-items: center;
+      justify-content: center;
+      font-size: 26px;
+      background: #344761;
+    }
+    .desktop-label {
+      max-width: 100%;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      font-size: clamp(14px, 1.5vw, 18px);
+    }
+    .desktop-app.active .desktop-label { color: #b9dcff; }
+    #desktopHint { min-height: 1.5em; margin-top: clamp(6px, 2vh, 18px); }
+    #desktopConnection:empty { display: none; }
+    .desktop-credit {
+      padding-top: 10px;
+      font-size: clamp(12px, 1.15vw, 14px);
+      color: rgba(255, 255, 255, .62);
+      letter-spacing: .08em;
+      text-align: center;
+      pointer-events: none;
+    }
     .dock-bar {
       position: fixed;
-      left: 0;
-      top: 0;
-      bottom: 0;
-      width: 68px;
-      z-index: 10;
+      left: var(--dock-left);
+      bottom: var(--dock-bottom);
+      z-index: 38;
       display: flex;
       flex-direction: column;
-      justify-content: space-between;
       align-items: center;
-      gap: 10px;
-      padding: max(12px, env(safe-area-inset-top)) 4px max(12px, env(safe-area-inset-bottom)) max(4px, env(safe-area-inset-left));
-      background: rgba(10, 16, 28, .76);
-      border-right: 1px solid rgba(255, 255, 255, .12);
-      box-shadow: 4px 0 24px rgba(0, 0, 0, .48);
+      gap: 2px;
+      padding: 3px;
+      border-radius: 24px;
+      background: rgba(26, 28, 32, .78);
+      border: 1px solid rgba(255, 255, 255, .13);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, .15);
       backdrop-filter: blur(18px);
       -webkit-backdrop-filter: blur(18px);
-      transition: transform .28s cubic-bezier(.16, 1, .3, 1);
       user-select: none;
       -webkit-user-select: none;
-    }
-    .dock-bar.collapsed {
-      transform: translateX(-100%);
-    }
-    .dock-section {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 8px;
-      width: 100%;
-    }
-    .dock-apps {
-      flex: 1;
-      justify-content: center;
-      overflow-y: auto;
-      overflow-x: hidden;
-      scrollbar-width: none;
-      -ms-overflow-style: none;
-      padding: 6px 0;
-    }
-    .dock-apps::-webkit-scrollbar {
-      display: none;
     }
     .dock-item {
       position: relative;
       flex-shrink: 0;
-      width: 48px;
-      height: 48px;
-      border-radius: 14px;
-      border: 1px solid rgba(255, 255, 255, .12);
-      background: rgba(255, 255, 255, .08);
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      border: 0;
+      background: transparent;
       color: #fff;
       display: flex;
       align-items: center;
       justify-content: center;
       cursor: pointer;
       touch-action: manipulation;
-      transition: all .2s ease;
+      transition: background-color .15s ease, color .15s ease;
       padding: 0;
     }
     .dock-item:hover,
     .dock-item:active {
-      background: rgba(255, 255, 255, .18);
-      border-color: rgba(255, 255, 255, .28);
+      background: rgba(255, 255, 255, .12);
     }
     .dock-item.active {
-      background: linear-gradient(135deg, rgba(14, 165, 233, .45), rgba(29, 78, 216, .45));
-      border-color: #38bdf8;
-      box-shadow: 0 0 16px rgba(56, 189, 248, .5), inset 0 1px 0 rgba(255, 255, 255, .3);
-    }
-    .dock-item.active::before {
-      content: "";
-      position: absolute;
-      left: -6px;
-      top: 50%;
-      transform: translateY(-50%);
-      width: 4px;
-      height: 18px;
-      border-radius: 99px;
-      background: #38bdf8;
-      box-shadow: 0 0 8px #38bdf8;
-    }
-    .dock-item.disabled {
-      opacity: .35;
-      cursor: not-allowed;
-    }
-    .dock-app-badge {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 16px;
-      font-weight: 800;
-      letter-spacing: -.02em;
-    }
-    .dock-app-icon,
-    .dock-app-badge {
-      width: 36px;
-      height: 36px;
-      border-radius: 10px;
-    }
-    .dock-app-icon {
-      display: block;
-      object-fit: contain;
-    }
-    .dock-app-name {
-      position: absolute;
-      left: 60px;
-      top: 50%;
-      transform: translateY(-50%);
-      background: rgba(15, 23, 42, .92);
-      border: 1px solid rgba(255, 255, 255, .14);
-      color: #fff;
-      padding: 5px 10px;
-      border-radius: 8px;
-      font-size: 13px;
-      white-space: nowrap;
-      pointer-events: none;
-      opacity: 0;
-      transition: opacity .15s ease;
-      box-shadow: 0 4px 12px rgba(0, 0, 0, .4);
-    }
-    .dock-item:hover .dock-app-name {
-      opacity: 1;
+      background: rgba(151, 199, 245, .17);
+      color: #b9dcff;
     }
     .dock-icon {
-      width: 22px;
-      height: 22px;
+      width: 20px;
+      height: 20px;
     }
     .dock-fps-toggle {
       flex-direction: column;
       gap: 1px;
-      background: rgba(0, 0, 0, .42);
-      border-color: rgba(125, 255, 154, .24);
-      color: #86efac;
       font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-    }
-    .dock-fps-toggle:hover,
-    .dock-fps-toggle:active {
-      background: rgba(134, 239, 172, .16);
-      border-color: rgba(134, 239, 172, .5);
     }
     #dockFpsVal {
       display: block;
       width: 100%;
-      padding: 3px 0;
-      font-size: 15px;
+      font-size: 13px;
       font-weight: 800;
       line-height: 1.05;
     }
@@ -370,38 +392,35 @@
       align-items: center;
       gap: 2px;
       font-size: 9px;
-      color: rgba(134, 239, 172, .82);
+      opacity: .8;
       letter-spacing: .04em;
     }
-    .dock-fps-sub svg {
-      width: 10px;
-      height: 10px;
-    }
-    /* 折叠后左下角悬浮展开按钮 */
-    #dockExpandBtn {
+    #diagnostics {
       position: fixed;
-      left: max(12px, env(safe-area-inset-left));
-      bottom: max(12px, env(safe-area-inset-bottom));
-      z-index: 11;
-      display: none;
-      width: 44px;
-      height: 44px;
+      left: var(--dock-clearance);
+      right: 10px;
+      width: fit-content;
+      max-width: calc(100vw - var(--dock-clearance) - 10px);
+      bottom: var(--dock-bottom);
+      z-index: 39;
       border-radius: 14px;
-      background: rgba(10, 16, 28, .82);
-      border: 1px solid rgba(255, 255, 255, .16);
-      color: #38bdf8;
-      align-items: center;
-      justify-content: center;
-      cursor: pointer;
-      touch-action: manipulation;
-      box-shadow: 0 4px 20px rgba(0, 0, 0, .4);
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
-      user-select: none;
-      -webkit-user-select: none;
+      padding: 8px 12px;
+      background: #101820ed;
+      font-size: 13px;
     }
-    #dockExpandBtn.visible {
+    #diagnostics:not([hidden]), #dockFullscreenBtn {
       display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    #dockFullscreenBtn {
+      border: 0;
+      border-radius: 10px;
+      color: white;
+      background: #ffffff1a;
+      padding: 8px;
+      white-space: nowrap;
+      cursor: pointer;
     }
     #sound {
       position: fixed;
@@ -421,12 +440,12 @@
     /* PiP 悬浮窗选择器 */
     #pipPicker {
       position: fixed;
-      left: 78px;
-      top: 16px;
+      left: var(--dock-clearance);
+      bottom: var(--dock-bottom);
       z-index: 40;
       display: none;
-      width: 240px;
-      max-height: calc(100vh - 32px);
+      width: min(240px, calc(100vw - var(--dock-clearance) - 10px));
+      max-height: calc(100vh - var(--dock-bottom) - 12px);
       overflow-y: auto;
       padding: 12px;
       border-radius: 16px;
@@ -853,20 +872,38 @@
 </head>
 <body>
   <img id="screen" src="/stream" alt="特投屏车机浏览器画面">
-  <output id="streamStats" hidden style="position:fixed;top:8px;right:8px;z-index:20;pointer-events:none;padding:6px 10px;background:#101820db;color:white;border-radius:8px;font:14px monospace"></output>
-  <aside id="dockBar" class="dock-bar" aria-label="应用侧栏">
-    <div class="dock-section dock-top">
-      <button id="dockToggleBtn" type="button" class="dock-item dock-fps-toggle" title="点击折叠 Dock 栏">
-        <span id="dockFpsVal">--</span>
-        <span class="dock-fps-sub">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
-            <polyline points="15 18 9 12 15 6"/>
-          </svg>
-          FPS
-        </span>
-        <span class="dock-app-name">折叠 Dock</span>
-      </button>
-      <button id="dockFullscreenBtn" type="button" class="dock-item" title="进入全屏">
+  <main id="desktop" aria-label="投屏桌面" hidden>
+    <svg class="desktop-wallpaper" viewBox="0 0 1168 912" preserveAspectRatio="none" aria-hidden="true">
+      <defs>
+        <linearGradient id="mist" x1="0" y1="1" x2="1" y2="0">
+          <stop stop-color="#15191f"/>
+          <stop offset=".55" stop-color="#344761"/>
+          <stop offset="1" stop-color="#50637b"/>
+        </linearGradient>
+        <linearGradient id="graphite" x1="0" y1="0" x2=".8" y2="1">
+          <stop stop-color="#242d3a"/>
+          <stop offset=".68" stop-color="#101216"/>
+          <stop offset="1" stop-color="#171e27"/>
+        </linearGradient>
+      </defs>
+      <rect width="1168" height="912" fill="url(#graphite)"/>
+      <path d="M880 0H1168V912H88C533 772 1062 560 880 0Z" fill="url(#mist)"/>
+      <path d="M1168 285V912H537C917 799 1073 633 1168 285Z" fill="#111923" opacity=".58"/>
+    </svg>
+    <div class="desktop-content">
+      <div class="desktop-time">
+        <div id="desktopClock"></div>
+        <div id="desktopDate"></div>
+      </div>
+      <div id="desktopApps"></div>
+      <div id="desktopHint" role="status"></div>
+      <div id="desktopConnection" role="status"></div>
+    </div>
+    <footer class="desktop-credit">机械小鸽 开发</footer>
+  </main>
+  <div id="diagnostics" hidden>
+      <output id="streamStats"></output>
+      <button id="dockFullscreenBtn" type="button" title="进入全屏">
         <svg id="dockFullscreenEnterIcon" class="dock-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
           <polyline points="8 3 3 3 3 8"/>
           <polyline points="16 3 21 3 21 8"/>
@@ -879,33 +916,32 @@
           <polyline points="8 21 8 16 3 16"/>
           <polyline points="16 21 16 16 21 16"/>
         </svg>
-        <span id="dockFullscreenLabel" class="dock-app-name">进入全屏</span>
+        <span id="dockFullscreenLabel">进入全屏</span>
       </button>
-      <button id="dockPipBtn" type="button" class="dock-item" title="画中画悬浮窗">
+  </div>
+  <aside id="dockBar" class="dock-bar" aria-label="投屏控制">
+      <button id="dockFpsBtn" type="button" class="dock-item dock-fps-toggle" title="帧率与全屏" aria-label="帧率与全屏">
+        <span id="dockFpsVal">--</span>
+        <span class="dock-fps-sub">FPS</span>
+      </button>
+      <button id="dockPipBtn" type="button" class="dock-item" title="悬浮小窗" aria-label="悬浮小窗">
         <svg class="dock-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
           <rect x="2" y="3" width="20" height="18" rx="2.5"/>
           <rect x="12" y="10" width="7" height="8" rx="1.2" fill="currentColor" fill-opacity="0.28"/>
         </svg>
-        <span class="dock-app-name">悬浮小窗</span>
       </button>
-      <button id="dockTasksBtn" type="button" class="dock-item" title="后台任务管理">
+      <button id="dockTasksBtn" type="button" class="dock-item" title="后台任务" aria-label="后台任务">
         <svg class="dock-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
           <rect x="4" y="4" width="12" height="12" rx="2"/>
           <path d="M9 20h9a2 2 0 0 0 2-2V9"/>
         </svg>
-        <span class="dock-app-name">后台任务</span>
       </button>
-    </div>
-
-    <div id="dockApps" class="dock-section dock-apps">
-      <!-- 动态渲染自定义应用入口 -->
-    </div>
+      <button id="dockHomeBtn" type="button" class="dock-item" title="主屏幕" aria-label="主屏幕">
+        <svg class="dock-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+          <path d="M3 10 12 3 21 10V21H15V14H9V21H3Z"/>
+        </svg>
+      </button>
   </aside>
-  <button id="dockExpandBtn" type="button" title="展开应用 Dock 栏">
-    <svg class="dock-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-      <polyline points="9 18 15 12 9 6"/>
-    </svg>
-  </button>
   <div id="pipPicker" role="dialog" aria-label="选择悬浮窗应用">
     <div class="pip-picker-title">
       <span>悬浮小窗应用</span>
@@ -1001,8 +1037,11 @@
     const reconnectBtn = document.getElementById('reconnectBtn');
     const dockBar = document.getElementById('dockBar');
     const dockFpsVal = document.getElementById('dockFpsVal');
-    const dockToggleBtn = document.getElementById('dockToggleBtn');
-    const dockExpandBtn = document.getElementById('dockExpandBtn');
+    const desktop = document.getElementById('desktop');
+    const desktopHint = document.getElementById('desktopHint');
+    const desktopConnection = document.getElementById('desktopConnection');
+    const dockHomeBtn = document.getElementById('dockHomeBtn');
+    const diagnostics = document.getElementById('diagnostics');
     const dockFullscreenBtn = document.getElementById('dockFullscreenBtn');
     const dockFullscreenEnterIcon = document.getElementById('dockFullscreenEnterIcon');
     const dockFullscreenExitIcon = document.getElementById('dockFullscreenExitIcon');
@@ -1023,7 +1062,10 @@
     const pipMinBtn = document.getElementById('pipMinBtn');
     const pipCloseBtn = document.getElementById('pipCloseBtn');
     const pipBubble = document.getElementById('pipBubble');
-    let dockCollapsed = false;
+    let onDesktop = false;
+    let desktopInitialized = false;
+    let pendingApp = '';
+    let launchTimeout = null;
     let lastRenderedAppsKey = '';
     let latestApps = [];
     let latestMainPackage = '';
@@ -1054,7 +1096,7 @@
     const appDrawerBody = document.getElementById('appDrawerBody');
     let recentPackages = [];
     let lastRenderedTasksKey = '';
-    const PLAYER_REVISION = '20261230-1';
+    const PLAYER_REVISION = '20261230-5';
     let control = null;
     let heartbeatTimer = null;
     let retryTimer = null;
@@ -1077,15 +1119,16 @@
     let loadedDisplay = -1;
     let streamRetries = 0;
     const streamStats = document.getElementById('streamStats');
-    streamStats.hidden = true;
-    dockToggleBtn.title = '点击数字显示诊断，点击箭头折叠';
-    dockFpsVal.addEventListener('click', event => {
+    diagnostics.hidden = true;
+    document.getElementById('dockFpsBtn').addEventListener('click', event => {
       event.stopPropagation();
-      streamStats.hidden = !streamStats.hidden;
+      pipPicker.classList.remove('visible');
+      diagnostics.hidden = !diagnostics.hidden;
     });
 
     function heartbeat() {
-      const visible = !document.hidden && streamHealthy && !retryReloadStream &&
+      if (onDesktop && !document.hidden) return { type: 'ping', desktop: true };
+      const visible = !onDesktop && !document.hidden && streamHealthy && !retryReloadStream &&
         loadedDisplay >= 0 && loadedDisplay === lastDisplayId && screen.naturalWidth > 0;
       return visible ? { type: 'ping', frameDisplay: loadedDisplay } : { type: 'ping' };
     }
@@ -1115,6 +1158,7 @@
     }
 
     screen.addEventListener('load', () => {
+      if (onDesktop) return;
       loadedDisplay = lastDisplayId;
       if (streamHealthy) {
         retryReloadStream = false;
@@ -1123,11 +1167,13 @@
     });
 
     screen.addEventListener('error', () => {
+      if (onDesktop) return;
       loadedDisplay = -1;
       scheduleRetry('视频流连接异常', true);
     });
 
     function reloadStream(reason, retry = false) {
+      if (onDesktop) return;
       const now = Date.now();
       loadedDisplay = -1;
       if (retry) streamRetries++;
@@ -1146,6 +1192,7 @@
       control = socket;
       socket.addEventListener('open', () => {
         if (control !== socket) return;
+        desktopConnection.textContent = '';
         clearInterval(heartbeatTimer);
         heartbeatTimer = setInterval(() => {
           if (control === socket && socket.readyState === WebSocket.OPEN) {
@@ -1159,6 +1206,10 @@
       });
       socket.addEventListener('close', () => {
         if (control !== socket) return;
+        if (onDesktop) {
+          clearLaunch();
+          desktopConnection.textContent = '控制连接已断开，正在重连…';
+        }
         clearInterval(heartbeatTimer);
         pointerIds.clear();
         lastMoveAt.clear();
@@ -1184,6 +1235,10 @@
           const result = JSON.parse(event.data);
           if (result.type === 'controlResult') {
             controlError = result.ok ? '' : '触控或应用切换失败，请检查手机端状态';
+            if (pendingApp && result.command === 'launchApp') {
+              if (result.ok) updateStats();
+              else clearLaunch('无法打开应用，请检查手机端状态');
+            }
           } else if (result.type === 'error') {
             controlError = result.reason || '控制指令失败';
           }
@@ -1309,7 +1364,7 @@
     }
 
     function sendPointer(event, action) {
-      if (!interactive) return;
+      if (!interactive || onDesktop) return;
       if (!control || control.readyState !== WebSocket.OPEN) return;
       const pointerId = action === 0
         ? allocatePointerId(event.pointerId)
@@ -1330,7 +1385,7 @@
     }
 
     screen.addEventListener('pointerdown', event => {
-      if (!interactive) return;
+      if (!interactive || onDesktop) return;
       event.preventDefault();
       lastPointerDownAt = performance.now();
       if (typeof screen.setPointerCapture === 'function') {
@@ -1374,39 +1429,76 @@
       sendPointer(event, 1);
     });
 
-    // 侧边 Dock 栏触控拦截与动作响应
     if (dockBar) {
       ['pointerdown', 'pointermove', 'pointerup', 'click', 'touchstart', 'touchend'].forEach(evtName => {
         dockBar.addEventListener(evtName, event => event.stopPropagation());
       });
     }
 
-    if (dockExpandBtn) {
-      ['pointerdown', 'pointermove', 'pointerup', 'click', 'touchstart', 'touchend'].forEach(evtName => {
-        dockExpandBtn.addEventListener(evtName, event => event.stopPropagation());
-      });
-      dockExpandBtn.addEventListener('click', event => {
-        event.preventDefault();
-        event.stopPropagation();
-        dockCollapsed = false;
-        dockBar.classList.remove('collapsed');
-        dockExpandBtn.classList.remove('visible');
-        positionPipWindow(true);
+    function updateClock() {
+      const now = new Date();
+      document.getElementById('desktopClock').textContent =
+        String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
+      document.getElementById('desktopDate').textContent = now.toLocaleDateString('zh-CN', {
+        month: 'long', day: 'numeric', weekday: 'long'
       });
     }
 
-    if (dockToggleBtn) {
-      dockToggleBtn.addEventListener('click', event => {
-        event.preventDefault();
-        event.stopPropagation();
-        dockCollapsed = true;
-        dockBar.classList.add('collapsed');
-        if (dockExpandBtn) {
-          dockExpandBtn.classList.add('visible');
-        }
-        positionPipWindow(true);
-      });
+    function clearLaunch(message = '') {
+      clearTimeout(launchTimeout);
+      pendingApp = '';
+      desktopHint.textContent = message;
     }
+
+    function setDesktop(show) {
+      diagnostics.hidden = true;
+      pipPicker.classList.remove('visible');
+      closeTaskManager();
+      clearLaunch();
+      if (onDesktop === show) return;
+      onDesktop = show;
+      desktop.hidden = !show;
+      dockHomeBtn.classList.toggle('active', show);
+      runSafely(() => sessionStorage.setItem('np_desktop', show ? 'home' : 'app'));
+      if (show) {
+        // Keep the control socket alive, but release both hidden MJPEG streams.
+        for (const [target, ids] of [['main', pointerIds], ['pip', pipPointerIds]]) {
+          if (ids.size) sendControl({ type: 'pointer', target, action: 3, pointerId: 0, x: 0, y: 0 });
+          ids.clear();
+        }
+        lastMoveAt.clear();
+        pipLastMoveAt.clear();
+        cancelRetry();
+        loadedDisplay = -1;
+        screen.removeAttribute('src');
+        updateClock();
+      } else {
+        reloadStream('正在连接投屏画面…');
+      }
+      renderPipUi();
+    }
+
+    function selectApp(pkg, activityClassName) {
+      if (pendingApp || !pkg) return;
+      if (pkg === latestMainPackage) {
+        setDesktop(false);
+        return;
+      }
+      if (!control || control.readyState !== WebSocket.OPEN) {
+        if (onDesktop) desktopConnection.textContent = '正在连接手机，请稍后重试';
+        connectControl();
+        return;
+      }
+      if (onDesktop) {
+        pendingApp = pkg;
+        desktopHint.textContent = '正在打开 ' + resolveAppLabel(pkg) + '…';
+        launchTimeout = setTimeout(() => clearLaunch('未能打开应用，请在手机上检查后重试'), 12000);
+      }
+      sendControl({ type: 'launchApp', packageName: pkg, activityClassName });
+    }
+
+    dockHomeBtn.addEventListener('click', () => setDesktop(true));
+    setInterval(() => { if (onDesktop) updateClock(); }, 1000);
 
     // ===== PiP 悬浮窗逻辑（GPU translate3d 零重排 + 左右磁吸 + 折叠暂停编码）=====
     [pipPicker, pipWindow, pipBubble].forEach(el => {
@@ -1415,10 +1507,6 @@
         el.addEventListener(evtName, event => event.stopPropagation());
       });
     });
-
-    function pipLeftMargin() {
-      return dockCollapsed ? 14 : 84;
-    }
 
     function applyPipTransform(x, y, animate) {
       pipPosX = x;
@@ -1432,7 +1520,8 @@
       const vp = viewportSize();
       const headerH = 38;
       const verticalPad = 12;
-      const minX = pipLeftMargin();
+      const minX = dockBar.getBoundingClientRect ? dockBar.getBoundingClientRect().right + 10 : 68;
+      const availableHeight = vp.height - verticalPad * 2;
       const ratio = (pipWidth > 0 && pipHeight > 0) ? (pipWidth / pipHeight) : (432 / 768);
       const isLandscape = pipLandscape || ratio > 1;
       const availW = Math.max(200, vp.width - minX - 16);
@@ -1440,7 +1529,7 @@
       let contentH;
       if (isLandscape) {
         const maxWinW = Math.max(240, Math.min(Math.round(vp.width * 0.56), availW));
-        const maxWinH = Math.max(200, Math.min(Math.round(vp.height * 0.58), vp.height - verticalPad * 2));
+        const maxWinH = Math.max(200, Math.min(Math.round(vp.height * 0.58), availableHeight));
         w = maxWinW;
         contentH = Math.max(150, Math.round(w / ratio));
         if (contentH + headerH > maxWinH) {
@@ -1448,7 +1537,7 @@
           w = Math.min(maxWinW, Math.round(contentH * ratio));
         }
       } else {
-        const maxWinH = Math.max(240, Math.min(Math.round(vp.height * 0.90), vp.height - verticalPad * 2));
+        const maxWinH = Math.max(200, Math.min(Math.round(vp.height * 0.90), availableHeight));
         contentH = Math.max(180, maxWinH - headerH);
         w = Math.round(contentH * ratio);
         if (w > availW) {
@@ -1477,7 +1566,7 @@
     }
 
     function connectPipStream(forceReload) {
-      if (!pipScreen || !pipActive || pipMinimized) return;
+      if (!pipScreen || onDesktop || !pipActive || pipMinimized) return;
       if (!forceReload && pipScreen.dataset.connected === '1') return;
       pipScreen.dataset.connected = '1';
       pipScreen.src = '/stream2?t=' + Date.now();
@@ -1500,7 +1589,7 @@
       if (dockPipBtn) {
         dockPipBtn.classList.toggle('active', pipActive);
       }
-      if (!pipActive || !interactive) {
+      if (onDesktop || !pipActive || !interactive) {
         pipWindow.classList.remove('visible');
         pipBubble.classList.remove('visible');
         disconnectPipStream();
@@ -1561,6 +1650,7 @@
         item.addEventListener('click', () => {
           if (control && control.readyState === WebSocket.OPEN) {
             pipMinimized = false;
+            if (onDesktop) setDesktop(false);
             control.send(JSON.stringify({
               type: 'openPip',
               packageName: app.packageName,
@@ -1588,6 +1678,7 @@
       dockPipBtn.addEventListener('click', event => {
         event.preventDefault();
         event.stopPropagation();
+        diagnostics.hidden = true;
         if (pipPicker.classList.contains('visible')) {
           pipPicker.classList.remove('visible');
         } else {
@@ -1719,6 +1810,7 @@
     }
 
     function sendPipPointer(event, action) {
+      if (onDesktop) return;
       if (!pipActive || pipMinimized) return;
       if (!control || control.readyState !== WebSocket.OPEN) return;
       const pointerId = action === 0
@@ -1834,64 +1926,46 @@
       updateFullscreenButton();
     }
 
-    function renderDockApps(apps, currentPackage) {
-      const container = document.getElementById('dockApps');
-      if (!container || !apps || !apps.length) return;
-
+    function renderDesktopApps(apps, currentPackage) {
+      const container = document.getElementById('desktopApps');
       const key = currentPackage + '|' + JSON.stringify(apps);
       if (key === lastRenderedAppsKey) return;
       lastRenderedAppsKey = key;
 
       container.replaceChildren();
-      apps.forEach((app, idx) => {
+      const available = apps.filter(app => app.installed && app.packageName &&
+        !app.packageName.startsWith('custom.placeholder.'));
+      if (!available.length) {
+        const empty = document.createElement('p');
+        empty.textContent = '请在手机的「投屏」页添加应用';
+        container.append(empty);
+      }
+      available.forEach((app, idx) => {
         const isCurrent = app.packageName === currentPackage;
-        const disabled = !app.installed || app.packageName.startsWith('custom.placeholder.');
         const button = document.createElement('button');
         button.type = 'button';
-        button.className = 'dock-item' +
-          (isCurrent ? ' active' : '') +
-          (disabled ? ' disabled' : '');
+        button.className = 'desktop-app' + (isCurrent ? ' active' : '');
         button.dataset.pkg = app.packageName;
         button.title = app.displayName;
-        button.disabled = disabled;
 
         const badge = document.createElement('span');
-        badge.className = 'dock-app-badge';
+        badge.className = 'desktop-badge';
         badge.textContent = app.badge || String(idx + 1);
-
-        if (!disabled) {
-          const icon = document.createElement('img');
-          icon.className = 'dock-app-icon';
-          icon.alt = '';
-          icon.src = '/app-icon?package=' + encodeURIComponent(app.packageName);
-          icon.addEventListener('error', () => {
-            icon.remove();
-            badge.style.display = 'flex';
-          });
-          badge.style.display = 'none';
-          button.append(icon);
-        }
-        button.append(badge);
+        badge.style.display = 'none';
+        const icon = document.createElement('img');
+        icon.alt = '';
+        icon.addEventListener('error', () => {
+          icon.remove();
+          badge.style.display = 'flex';
+        });
+        icon.src = '/app-icon?package=' + encodeURIComponent(app.packageName);
+        button.append(icon, badge);
 
         const name = document.createElement('span');
-        name.className = 'dock-app-name';
-        name.textContent = app.displayName;
+        name.className = 'desktop-label';
+        name.textContent = app.displayName || app.packageName;
         button.append(name);
-
-        if (!disabled) {
-          button.addEventListener('click', event => {
-            event.preventDefault();
-            event.stopPropagation();
-            const pkg = button.dataset.pkg;
-            if (pkg && control && control.readyState === WebSocket.OPEN) {
-              control.send(JSON.stringify({
-                type: 'launchApp',
-                packageName: pkg,
-                activityClassName: app.activityClassName || ''
-              }));
-            }
-          });
-        }
+        button.addEventListener('click', () => selectApp(app.packageName, app.activityClassName));
         container.append(button);
       });
     }
@@ -2064,8 +2138,12 @@
         if (dockBar) {
           dockBar.style.display = interactive ? 'flex' : 'none';
         }
-        if (dockExpandBtn) {
-          dockExpandBtn.style.display = interactive && dockCollapsed ? 'flex' : 'none';
+        if (!interactive && onDesktop) setDesktop(false);
+        if (interactive && health.running && !desktopInitialized && Array.isArray(health.apps)) {
+          desktopInitialized = true;
+          let startAtHome = true;
+          runSafely(() => { startAtHome = sessionStorage.getItem('np_desktop') !== 'app'; });
+          setDesktop(startAtHome);
         }
         const displayChanged = health.displayId !== undefined &&
           health.displayId !== lastDisplayId;
@@ -2089,7 +2167,7 @@
         if (health.currentPackage !== undefined) latestMainPackage = health.currentPackage || '';
         if (Array.isArray(health.apps)) {
           latestApps = health.apps;
-          renderDockApps(latestApps, latestMainPackage);
+          renderDesktopApps(latestApps, latestMainPackage);
           if (pipPicker && pipPicker.classList.contains('visible')) {
             renderPipPicker();
           }
@@ -2113,30 +2191,35 @@
         pipActive = nextPipActive;
         pipDisplayId = nextPipActive ? nextPipId : -1;
         pipPackage = nextPipActive ? String(health.pipPackage) : '';
+        if (pendingApp && pendingApp === latestMainPackage && health.running) setDesktop(false);
         if (appDrawerMask && appDrawerMask.classList.contains('visible')) {
           renderTaskManager();
         }
         if (pipDisplayChanged) {
           renderPipUi();
-          if (pipActive && !pipMinimized) {
-            connectPipStream(true);
-          }
+          if (pipActive && !pipMinimized && !onDesktop) connectPipStream(true);
         }
         if (health.running &&
             (!control || control.readyState === WebSocket.CLOSED)) {
           connectControl();
         }
         if (!health.running) {
+          if (onDesktop) desktopConnection.textContent = '手机投屏已停止，正在重连…';
           scheduleRetry(
             '手机投屏异常：' + (health.status || '服务未运行'),
             true
           );
+        } else if (onDesktop) {
+          if (control && control.readyState === WebSocket.OPEN) desktopConnection.textContent = '';
+          cancelRetry();
+          hideStatus();
         } else if (streamHealthy) {
           markConnected();
         } else if (!retryTimer) {
           showStatus('正在等待手机投屏画面...');
         }
       } catch (error) {
+        if (onDesktop) desktopConnection.textContent = '手机连接中断，正在重连…';
         streamHealthy = false;
         if (dockFpsVal) dockFpsVal.textContent = '--';
         streamStats.textContent = `连接中断 · 重连 ${streamRetries}`;
@@ -2160,6 +2243,8 @@
 
     function openTaskManager() {
       if (!appDrawerMask) return;
+      diagnostics.hidden = true;
+      pipPicker.classList.remove('visible');
       appDrawerMask.classList.add('visible');
       renderTaskManager();
     }
@@ -2175,7 +2260,7 @@
       if (latestMainPackage && !list.includes(latestMainPackage)) list.unshift(latestMainPackage);
       if (pipPackage && !list.includes(pipPackage)) list.push(pipPackage);
       const labels = list.map(resolveAppLabel);
-      const key = JSON.stringify([latestMainPackage, pipPackage, list, labels]);
+      const key = JSON.stringify([onDesktop, latestMainPackage, pipPackage, list, labels]);
       if (key === lastRenderedTasksKey) return;
       lastRenderedTasksKey = key;
       appDrawerBody.replaceChildren();
@@ -2222,13 +2307,13 @@
 
         const actions = document.createElement('div');
         actions.className = 'drawer-app-actions';
-        if (pkg !== latestMainPackage) {
+        if (onDesktop || pkg !== latestMainPackage) {
           const switchBtn = document.createElement('button');
           switchBtn.type = 'button';
           switchBtn.className = 'drawer-chip primary';
           switchBtn.textContent = '切到前台';
           switchBtn.addEventListener('click', () => {
-            sendControl({ type: 'launchApp', packageName: pkg });
+            selectApp(pkg);
             closeTaskManager();
           });
           actions.appendChild(switchBtn);
@@ -2239,6 +2324,7 @@
           pipBtn.className = 'drawer-chip';
           pipBtn.textContent = '小窗';
           pipBtn.addEventListener('click', () => {
+            if (onDesktop) setDesktop(false);
             sendControl({ type: 'openPip', packageName: pkg });
             closeTaskManager();
           });
@@ -2333,7 +2419,7 @@
               return a && a.packageName === currentNotifPkg && a.installed;
             });
             if (allowed && typeof sendControl === 'function') {
-              sendControl({ type: 'launchApp', packageName: currentNotifPkg });
+              selectApp(currentNotifPkg);
             }
           }
           hideBanner();

@@ -120,9 +120,10 @@ test('frame diagnostics are opt-in and update with health', async () => {
   const app = player();
   await app.poll();
   const stats = app.nodes.get('streamStats');
-  assert.equal(stats.hidden, true);
-  app.nodes.get('dockFpsVal').handlers.click(click);
-  assert.equal(stats.hidden, false);
+  const diagnostics = app.nodes.get('diagnostics');
+  assert.equal(diagnostics.hidden, true);
+  app.nodes.get('dockFpsBtn').handlers.click(click);
+  assert.equal(diagnostics.hidden, false);
   assert.match(stats.textContent, /20 FPS.*50 ms.*重连 0/);
 });
 
@@ -143,19 +144,91 @@ test('revision changes reload the player while preserving URL parameters', async
   assert.deepEqual(redirects, ['http://localhost/?mode=lan&v=next']);
 });
 
-test('collapsed dock is bottom-left and expands without forwarding a screen tap', () => {
+const desktopHealth = {
+  currentPackage: 'map',
+  apps: [
+    { packageName: 'map', displayName: '地图', installed: true },
+    { packageName: 'missing', installed: false },
+    { packageName: 'music', displayName: '音乐', installed: true },
+    { packageName: 'custom.placeholder.3', installed: false },
+  ],
+};
+
+test('floating controls use four compact buttons and the desktop lists only installed choices', async () => {
   const app = player();
-  const rule = html.match(/#dockExpandBtn\s*\{([^}]+)\}/)[1];
-  assert.match(rule, /bottom:\s*max\(12px,\s*env\(safe-area-inset-bottom\)\)/);
-  assert.match(rule, /left:\s*max\(12px,\s*env\(safe-area-inset-left\)\)/);
+  const rule = html.match(/\.dock-bar\s*\{([^}]+)\}/)[1];
+  assert.match(rule, /bottom:\s*var\(--dock-bottom\)/);
+  assert.match(rule, /left:\s*var\(--dock-left\)/);
+  assert.match(rule, /flex-direction:\s*column/);
   assert.doesNotMatch(rule, /(?:^|;)\s*top:/);
-  let stopped = 0;
-  const event = { preventDefault() {}, stopPropagation() { stopped++; } };
-  app.nodes.get('dockToggleBtn').handlers.click(event);
-  assert.equal(vm.runInContext('dockCollapsed', app.context), true);
-  app.nodes.get('dockExpandBtn').handlers.click(event);
-  assert.equal(vm.runInContext('dockCollapsed', app.context), false);
-  assert.equal(stopped, 2);
+  const bar = html.match(/<aside id="dockBar"[\s\S]+?<\/aside>/)[0];
+  assert.deepEqual([...bar.matchAll(/<button id="([^"]+)"/g)].map(m => m[1]),
+    ['dockFpsBtn', 'dockPipBtn', 'dockTasksBtn', 'dockHomeBtn']);
+  await app.poll(desktopHealth);
+  assert.equal(app.nodes.get('desktop').hidden, false);
+  const tiles = app.nodes.get('desktopApps').children;
+  assert.deepEqual(tiles.map(tile => tile.dataset.pkg), ['map', 'music']);
+  assert.equal(tiles[1].children.at(-1).textContent, '音乐');
+  assert.equal(vm.runInContext('heartbeat().desktop', app.context), true);
+  await app.poll({ apps: [] });
+  assert.match(app.nodes.get('desktopApps').children[0].textContent, /添加应用/);
+});
+
+test('left PiP and minimized bubble clear the vertical dock including the safe inset', async () => {
+  const app = player();
+  app.nodes.get('dockBar').getBoundingClientRect = () => ({ right: 80 });
+  vm.runInContext("pipSide = 'left'", app.context);
+  await app.poll({ pipDisplayId: 2, pipPackage: 'music' });
+  assert.equal(vm.runInContext('pipPosX', app.context), 90);
+  assert.equal(app.nodes.get('pipBubble').style.left, '90px');
+});
+
+test('home cancels active touch, pauses both streams and resumes without relaunching the main app', async () => {
+  const app = player();
+  await app.poll({ ...desktopHealth, pipDisplayId: 3, pipPackage: 'music' });
+  const socket = app.socket();
+  socket.open();
+  socket.messages.length = 0;
+  const screen = app.nodes.get('screen');
+  screen.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1280, height: 720 });
+  const tap = { ...click, pointerId: 2, clientX: 640, clientY: 360 };
+  const resume = () => app.nodes.get('desktopApps').children[0].handlers.click(click);
+  resume();
+  assert.match(screen.src, /^\/stream\?/);
+  assert.match(app.nodes.get('pipScreen').src, /^\/stream2\?/);
+  screen.handlers.pointerdown(tap);
+  app.nodes.get('dockHomeBtn').handlers.click(click);
+  screen.handlers.pointerup(tap);
+  screen.handlers.pointerdown(tap);
+  screen.handlers.error();
+  await app.poll();
+  assert.equal(screen.src, undefined);
+  assert.equal(app.nodes.get('pipScreen').dataset.connected, '0');
+  assert.equal(app.timers.size, 0);
+  resume();
+  assert.equal(app.nodes.get('desktop').hidden, true);
+  assert.deepEqual(socket.messages.map(m => m.action), [0, 3]);
+});
+
+test('desktop waits for a confirmed package switch, handles rejection and suppresses duplicate taps', async () => {
+  const app = player();
+  await app.poll(desktopHealth);
+  const socket = app.socket();
+  socket.open();
+  socket.messages.length = 0;
+  const launch = () => app.nodes.get('desktopApps').children[1].handlers.click(click);
+  launch();
+  launch();
+  assert.deepEqual(socket.messages, [{ type: 'launchApp', packageName: 'music' }]);
+  assert.equal(app.nodes.get('desktop').hidden, false);
+  socket.handlers.message({ data: JSON.stringify({ type: 'controlResult', command: 'launchApp', ok: false }) });
+  assert.match(app.nodes.get('desktopHint').textContent, /无法打开/);
+  launch();
+  await app.poll({ currentPackage: 'music' });
+  assert.equal(app.nodes.get('desktop').hidden, true);
+  assert.equal(app.timers.size, 0);
+  await app.poll();
+  assert.equal(app.nodes.get('desktop').hidden, true);
 });
 
 test('player has no trial or membership offer', () => {

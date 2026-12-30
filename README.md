@@ -8,7 +8,7 @@ Use Android apps in your Tesla browser. No car-side install, no hardware changes
 
 [![Map2Tesla 实车投屏：左侧保留特斯拉车辆信息，右侧浏览器显示 Android 地图](images/map2tesla-cover.jpg)](images/map2tesla-cover.jpg)
 
-[![Download APK v8.6 arm64](https://img.shields.io/badge/Download_APK-v8.6_arm64-087F70?style=for-the-badge&logo=android&logoColor=white)](https://github.com/jixiexiaoge/Map2Tesla/releases/download/v8.6/Map2Tesla-v8.6-arm64.apk)
+[![Download APK v9.0 arm64](https://img.shields.io/badge/Download_APK-v9.0_arm64-087F70?style=for-the-badge&logo=android&logoColor=white)](https://github.com/jixiexiaoge/Map2Tesla/releases/download/v9.0/Map2Tesla-v9.0-arm64.apk)
 [![GitHub Stars](https://img.shields.io/github/stars/jixiexiaoge/Map2Tesla?style=for-the-badge&color=F3B547)](https://github.com/jixiexiaoge/Map2Tesla/stargazers)
 [![Fork on GitHub](https://img.shields.io/badge/Fork_on-GitHub-263445?style=for-the-badge&logo=github)](https://github.com/jixiexiaoge/Map2Tesla/fork)
 
@@ -20,16 +20,17 @@ Use Android apps in your Tesla browser. No car-side install, no hardware changes
 
 ## 一块大屏，两种用法
 
-| 在浏览器里切换应用 · App dock | 在车机上看地图 · In-car map |
+| 在浏览器里切换应用（旧版示意） · Previous app dock | 在车机上看地图 · In-car map |
 | :--- | :--- |
 | [![浏览器左侧应用栏与长途路线规划](images/browser-dock.jpg)](images/browser-dock.jpg) | [![特斯拉屏幕实拍，浏览器内显示立体道路和楼宇](images/tesla-map.jpg)](images/tesla-map.jpg) |
-| 常用应用放进侧栏，直接点图标切换。 | 地图由手机运行，车机只需打开网页。 |
+| 在手机上选择常用应用，在车机桌面点击图标切换。 | 地图由手机运行，车机只需打开网页。 |
 
 <sub>实车照片和浏览器截图来自项目早期版本，界面以当前 APK 为准。点击图片可放大。</sub>
 
 手机为投屏应用单独创建虚拟屏，不需要把整个手机桌面镜像到车上。**免费、无广告、无时长限制**，投屏画面走本地热点或局域网，不需要账号或自建服务器。
 
-- **地图不让位**：把第二个应用放进可拖动的画中画，主副屏可以交换。6 个应用槽位可以分别调字号。
+- **车机桌面**：手机「投屏」页点＋添加应用，填满后自动增加一行。左下角悬浮条依次为帧率、悬浮、后台、主屏。点帧率可进入全屏，返回桌面不会关闭导航。
+- **地图不让位**：把第二个应用放进可拖动的画中画，主副屏可以交换。每个应用都可以单独调字号。
 - **上车少点几次**：绑定车载蓝牙后可自动启动投屏，断开后延时停止。Intel 车机沿用 MJPEG，浏览器断流后可重连。
 - **有 OpenPilot 才需要打开「领航」**：连接兼容设备后，可接收高德或腾讯车机版导航数据、查看仪表和回放行程。普通投屏不需要 OpenPilot。
 
@@ -37,14 +38,23 @@ Use Android apps in your Tesla browser. No car-side install, no hardware changes
 
 ### 三步上手
 
-1. **手机安装**：[下载 v8.6 APK（arm64，约 4.7 MiB）](https://github.com/jixiexiaoge/Map2Tesla/releases/download/v8.6/Map2Tesla-v8.6-arm64.apk)。推荐 Android 12+，在「准备」页按提示开启无线调试并配对，无需 Root 或 Shizuku。Android 10/11 投屏需要已运行的特权服务或已授权的 Root 环境。
+1. **手机安装**：[下载 v9.0 APK（arm64，约 4.7 MiB）](https://github.com/jixiexiaoge/Map2Tesla/releases/download/v9.0/Map2Tesla-v9.0-arm64.apk)。推荐 Android 12+，在「准备」页按提示开启无线调试并配对，无需 Root 或 Shizuku。Android 10/11 投屏需要已运行的特权服务或已授权的 Root 环境。
 2. **选一个应用**：在「投屏」页添加地图，选择 Tesla 模式，首次按提示授权并启动投屏。
 3. **车机打开网页**：连接手机热点，在车机浏览器输入 `http://6.6.6.6:8080` 并收藏。也可以选局域网模式，使用手机上显示的实际地址。
 
 > 请停车后操作，仅在可信网络中使用。通知横幅默认关闭，开启后同一网络中能访问投屏页面的设备也可能看到通知。领航功能不能替代驾驶员判断。
 
 <details>
-<summary>版本记录 · v8.6 与历史功能变更</summary>
+<summary>版本记录 · v9.0 与历史功能变更</summary>
+
+### v9.0 更新亮点
+
+- 全新车机桌面采用深石墨与雾蓝曲面壁纸。应用每行三个，时间与日期并排显示，底部保留「机械小鸽 开发」署名。
+- 左下角竖向悬浮条集成帧率、悬浮、后台和主屏。返回桌面时暂停隐藏的视频流，不关闭投屏应用。
+- 手机端应用位填满后自动增加一行，保留已有的应用顺序和独立 DPI 设置。
+
+- 底栏新增「彻底退出」。确认后停止投屏、领航和特权服务，并尝试强制关闭本次投屏使用的应用（含画中画）。请先停车并保存内容。普通停止投屏不会批量关闭应用。
+- 修复投屏应用重新应用兼容设置时被系统终止、导致高德车机版反复重启的问题。
 
 ### v8.6 更新亮点
 
@@ -112,7 +122,7 @@ Map2Tesla runs selected apps on a separate Android display instead of mirroring 
 
 ### Quick start
 
-1. Park first. [Install the arm64 APK](https://github.com/jixiexiaoge/Map2Tesla/releases/download/v8.6/Map2Tesla-v8.6-arm64.apk). On Android 12+, open **Setup** and pair via **Wireless debugging** without root. Android 10/11 require an existing privileged daemon or authorized root access.
+1. Park first. [Install the arm64 APK](https://github.com/jixiexiaoge/Map2Tesla/releases/download/v9.0/Map2Tesla-v9.0-arm64.apk). On Android 12+, open **Setup** and pair via **Wireless debugging** without root. Android 10/11 require an existing privileged daemon or authorized root access.
 2. Under **Cast**, pick an app, select **Tesla** mode, grant the requested permission and start casting.
 3. Connect the car to your phone hotspot and bookmark `http://6.6.6.6:8080`. On a trusted LAN, use the address shown in the app instead.
 
@@ -120,6 +130,14 @@ Bluetooth auto-start and the OpenPilot companion are optional. Notification bann
 
 <details>
 <summary>Release notes and feature details</summary>
+
+### What's New in v9.0
+
+- A graphite and mist-blue browser desktop shows three apps per row, a compact clock and a vertical four-button dock.
+- The phone adds app slots as needed. Returning to the desktop pauses hidden video streams without closing apps.
+
+- **Exit** stops casting, Pilot and the privileged daemon, and attempts to force-stop apps used for casting, including PiP. Park and save your work before confirming.
+- Reapplying display compatibility settings no longer kills running apps such as AMap Auto.
 
 ### What's New in v8.6
 
@@ -160,7 +178,7 @@ Bluetooth auto-start and the OpenPilot companion are optional. Notification bann
 | **On-Demand Idle Sleep** | `DisplayIdleTracker` releases displays, encoders & `WakeLock` after 60s idle | Prevents overheating and battery drain when you park or leave the browser; instant auto-wake on reconnect |
 | **Dual-Screen PiP** | Independent **Main `1168×912`** + **PiP `432×768`** virtual displays | Run full-screen maps alongside a draggable vertical floating app with magnetic left/right docking |
 | **Adaptive Quality Control** | `QualityController` congestion downgrade + static-frame throttling | Keeps touch response smooth over unstable hotspots while saving battery on static screens |
-| **In-Browser Task Manager** | Left Dock **Tasks** panel | Switch active apps, launch into PiP, force-stop frozen apps, or clear background tasks right from the car screen |
+| **Browser desktop** | Floating bottom-left controls: FPS, PiP, Tasks and Home | Choose apps on the phone. Tap FPS for fullscreen or Home to return to the desktop without closing navigation. |
 | **Bluetooth Auto-Start/Stop** | Monitors paired car Bluetooth connect/disconnect events | Hands-free launch when entering the car and delayed auto-stop after leaving |
 | **Quiet Phone Speaker Guard** | `QuietSpeakerGuard` mutes phone speaker when no BT/headset audio is active | Prevents audio leaking from the phone speaker while preserving Tesla Bluetooth audio |
 | **Built-in Wireless ADB** | In-app Wireless Debugging pairing & `PrivilegedDaemonHost` | Zero dependency on third-party tools like Shizuku or Stellar |
@@ -186,7 +204,7 @@ Bluetooth auto-start and the OpenPilot companion are optional. Notification bann
 
 ```text
 ┌──────────────────────────────────────────────────────────────────────┐
-│                  Android Phone · 特投屏 8.6 / Map2Tesla               │
+│                  Android Phone · 特投屏 9.0 / Map2Tesla               │
 │                                                                      │
 │  [ProjectionHome (Minimal Compose UI · Touchpad · BT Auto · Locale)] │
 │        │                                                             │

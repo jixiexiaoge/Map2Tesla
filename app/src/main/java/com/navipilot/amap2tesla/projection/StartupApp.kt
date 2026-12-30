@@ -6,7 +6,16 @@ import com.navipilot.amap2tesla.MapProjectionTarget
 import com.navipilot.amap2tesla.ProjectionState
 
 internal object StartupApp {
-    const val SLOT_COUNT = 6
+    const val GRID_COLUMNS = 3
+    private val slotKey = Regex("""slot_(\d+)_package""")
+
+    // Preserve existing slot indices and DPI settings; add another row when the grid fills up.
+    fun slotIndices(keys: Set<String>): IntRange {
+        val occupied = keys.mapNotNull { slotKey.matchEntire(it)?.groupValues?.get(1)?.toIntOrNull() }
+        val rows = maxOf(2, (occupied.maxOrNull() ?: 0) / GRID_COLUMNS + 1)
+        val count = rows * GRID_COLUMNS
+        return 0 until if (occupied.size == count) count + GRID_COLUMNS else count
+    }
     private const val PINNED = "bluetooth_package"
     private const val LAST = "last_successful_package"
     private fun prefs(context: Context) = context.getSharedPreferences("custom_projection_apps", Context.MODE_PRIVATE)
@@ -25,7 +34,7 @@ internal object StartupApp {
 
     fun resolve(context: Context, bluetooth: Boolean): String? {
         val prefs = prefs(context)
-        val slots = (0 until SLOT_COUNT).mapNotNull { prefs.getString("slot_${it}_package", null) }
+        val slots = slotIndices(prefs.all.keys).mapNotNull { prefs.getString("slot_${it}_package", null) }
         return choose(
             slots,
             if (bluetooth) pinned(context) else null,

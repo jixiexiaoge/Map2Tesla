@@ -160,5 +160,10 @@ class BluetoothProjectionReceiver : BroadcastReceiver() {
         private val session = BluetoothSession()
         private val stopToken = Any()
         private val main by lazy { Handler(Looper.getMainLooper()) }
+
+        internal fun cancelPendingActions() {
+            session.advance()
+            main.removeCallbacksAndMessages(stopToken)
+        }
     }
 }

@@ -262,6 +262,15 @@ object AdbWirelessActivator {
         runCatching { nsd.discoverServices(SERVICE_PAIRING, NsdManager.PROTOCOL_DNS_SD, pairingListener) }
     }
 
+    internal suspend fun stopForExit(context: Context) {
+        val jobs = scope.coroutineContext[Job]?.children?.toList().orEmpty()
+        jobs.forEach { it.cancel() }
+        jobs.forEach { it.join() }
+        stopDiscovery(context)
+        dismissPairingNotification(context)
+        _state.value = ActivationState()
+    }
+
     fun stopDiscovery(context: Context) {
         if (!discovering.compareAndSet(true, false)) return
         val nsd = context.applicationContext.getSystemService(NsdManager::class.java)
@@ -363,6 +372,7 @@ object AdbWirelessActivator {
     }
 
     private fun handleResolvedInfo(app: Context, info: NsdServiceInfo, isPairing: Boolean) {
+        if (!discovering.get()) return
         val rawHost = if (Build.VERSION.SDK_INT >= 34) {
             info.hostAddresses.firstOrNull { it is java.net.Inet4Address } ?: info.hostAddresses.firstOrNull()
         } else {
