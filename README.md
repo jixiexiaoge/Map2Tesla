@@ -8,7 +8,7 @@ Use Android apps in your Tesla browser. No car-side install, no hardware changes
 
 [![Map2Tesla 实车投屏：左侧保留特斯拉车辆信息，右侧浏览器显示 Android 地图](images/map2tesla-cover.jpg)](images/map2tesla-cover.jpg)
 
-[![Download APK v8.5 arm64](https://img.shields.io/badge/Download_APK-v8.5_arm64-087F70?style=for-the-badge&logo=android&logoColor=white)](https://github.com/jixiexiaoge/Map2Tesla/releases/download/v8.5/Map2Tesla-v8.5-arm64.apk)
+[![Download APK v8.6 arm64](https://img.shields.io/badge/Download_APK-v8.6_arm64-087F70?style=for-the-badge&logo=android&logoColor=white)](https://github.com/jixiexiaoge/Map2Tesla/releases/download/v8.6/Map2Tesla-v8.6-arm64.apk)
 [![GitHub Stars](https://img.shields.io/github/stars/jixiexiaoge/Map2Tesla?style=for-the-badge&color=F3B547)](https://github.com/jixiexiaoge/Map2Tesla/stargazers)
 [![Fork on GitHub](https://img.shields.io/badge/Fork_on-GitHub-263445?style=for-the-badge&logo=github)](https://github.com/jixiexiaoge/Map2Tesla/fork)
 
@@ -37,14 +37,19 @@ Use Android apps in your Tesla browser. No car-side install, no hardware changes
 
 ### 三步上手
 
-1. **手机安装**：[下载 v8.5 APK（arm64，约 4.7 MiB）](https://github.com/jixiexiaoge/Map2Tesla/releases/download/v8.5/Map2Tesla-v8.5-arm64.apk)。推荐 Android 12+，在「准备」页按提示开启无线调试并配对，无需 Root 或 Shizuku。Android 10/11 投屏需要已运行的特权服务或已授权的 Root 环境。
+1. **手机安装**：[下载 v8.6 APK（arm64，约 4.7 MiB）](https://github.com/jixiexiaoge/Map2Tesla/releases/download/v8.6/Map2Tesla-v8.6-arm64.apk)。推荐 Android 12+，在「准备」页按提示开启无线调试并配对，无需 Root 或 Shizuku。Android 10/11 投屏需要已运行的特权服务或已授权的 Root 环境。
 2. **选一个应用**：在「投屏」页添加地图，选择 Tesla 模式，首次按提示授权并启动投屏。
 3. **车机打开网页**：连接手机热点，在车机浏览器输入 `http://6.6.6.6:8080` 并收藏。也可以选局域网模式，使用手机上显示的实际地址。
 
 > 请停车后操作，仅在可信网络中使用。通知横幅默认关闭，开启后同一网络中能访问投屏页面的设备也可能看到通知。领航功能不能替代驾驶员判断。
 
 <details>
-<summary>版本记录 · v8.5 与历史功能变更</summary>
+<summary>版本记录 · v8.6 与历史功能变更</summary>
+
+### v8.6 更新亮点
+
+- 准备、投屏、领航和行程中心统一视觉样式，优化窄屏回放工具栏和大字体排版。
+- 改进首次选应用和蓝牙自动投屏，显示实际投屏状态，行程视频下载支持取消。
 
 ### v8.5 更新亮点
 
@@ -107,7 +112,7 @@ Map2Tesla runs selected apps on a separate Android display instead of mirroring 
 
 ### Quick start
 
-1. Park first. [Install the arm64 APK](https://github.com/jixiexiaoge/Map2Tesla/releases/download/v8.5/Map2Tesla-v8.5-arm64.apk). On Android 12+, open **Setup** and pair via **Wireless debugging** without root. Android 10/11 require an existing privileged daemon or authorized root access.
+1. Park first. [Install the arm64 APK](https://github.com/jixiexiaoge/Map2Tesla/releases/download/v8.6/Map2Tesla-v8.6-arm64.apk). On Android 12+, open **Setup** and pair via **Wireless debugging** without root. Android 10/11 require an existing privileged daemon or authorized root access.
 2. Under **Cast**, pick an app, select **Tesla** mode, grant the requested permission and start casting.
 3. Connect the car to your phone hotspot and bookmark `http://6.6.6.6:8080`. On a trusted LAN, use the address shown in the app instead.
 
@@ -115,6 +120,11 @@ Bluetooth auto-start and the OpenPilot companion are optional. Notification bann
 
 <details>
 <summary>Release notes and feature details</summary>
+
+### What's New in v8.6
+
+- Refreshed Setup, Cast, Pilot and Trip Center, with more room for large text and playback controls on narrow screens.
+- Improved first-run app selection, Bluetooth auto-start and live casting status. Trip video downloads can now be cancelled.
 
 ### What's New in v8.5
 
@@ -176,7 +186,7 @@ Bluetooth auto-start and the OpenPilot companion are optional. Notification bann
 
 ```text
 ┌──────────────────────────────────────────────────────────────────────┐
-│                  Android Phone · 特投屏 8.5 / Map2Tesla               │
+│                  Android Phone · 特投屏 8.6 / Map2Tesla               │
 │                                                                      │
 │  [ProjectionHome (Minimal Compose UI · Touchpad · BT Auto · Locale)] │
 │        │                                                             │

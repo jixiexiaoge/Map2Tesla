@@ -1,0 +1,53 @@
+package com.navipilot.amap2tesla.projection
+
+import android.content.Context
+import com.navipilot.amap2tesla.ConnectionMode
+import com.navipilot.amap2tesla.MapProjectionTarget
+import com.navipilot.amap2tesla.ProjectionState
+
+internal object StartupApp {
+    const val SLOT_COUNT = 6
+    private const val PINNED = "bluetooth_package"
+    private const val LAST = "last_successful_package"
+    private fun prefs(context: Context) = context.getSharedPreferences("custom_projection_apps", Context.MODE_PRIVATE)
+
+    fun pinned(context: Context) = prefs(context).getString(PINNED, null)
+
+    fun pin(context: Context, pkg: String?) = prefs(context).edit().putString(PINNED, pkg).apply()
+
+    fun rememberSuccess(context: Context, pkg: String) {
+        prefs(context).edit().putString(LAST, pkg).apply()
+    }
+
+    fun choose(slots: List<String>, pinned: String?, last: String?, legacy: String): String? =
+        if (pinned != null) pinned.takeIf { it in slots }
+        else listOfNotNull(last, legacy).firstOrNull { it in slots } ?: slots.firstOrNull()
+
+    fun resolve(context: Context, bluetooth: Boolean): String? {
+        val prefs = prefs(context)
+        val slots = (0 until SLOT_COUNT).mapNotNull { prefs.getString("slot_${it}_package", null) }
+        return choose(
+            slots,
+            if (bluetooth) pinned(context) else null,
+            prefs.getString(LAST, null),
+            MapProjectionTarget.load(context).packageName,
+        )
+    }
+
+    fun start(context: Context, mode: ConnectionMode) {
+        val pkg = resolve(context, bluetooth = true)
+        val manager = context.packageManager
+        val info = pkg?.let { manager.getLaunchIntentForPackage(it)?.resolveActivityInfo(manager, 0) }
+        if (pkg == null || info == null) {
+            ProjectionState.reportFailure("BLUETOOTH_APP", "上车应用未配置或已卸载，请在投屏页重新选择")
+            return
+        }
+        ProjectionService.start(
+            context, mode,
+            target = MapProjectionTarget.entries.firstOrNull { it.packageName == pkg }
+                ?: MapProjectionTarget.load(context),
+            targetPackageName = pkg,
+            targetDisplayName = info.applicationInfo.loadLabel(manager).toString(),
+        )
+    }
+}

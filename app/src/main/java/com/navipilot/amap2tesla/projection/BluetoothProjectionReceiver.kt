@@ -11,7 +11,6 @@ import android.os.Looper
 import android.util.Log
 import com.jixiexiaoge.drivingassist.pilot.PilotForegroundService
 import com.navipilot.amap2tesla.ConnectionMode
-import com.navipilot.amap2tesla.MapProjectionTarget
 import com.navipilot.amap2tesla.ProjectionState
 import com.navipilot.amap2tesla.network.TeslaVirtualIpService
 import java.util.concurrent.atomic.AtomicLong
@@ -58,16 +57,15 @@ class BluetoothProjectionReceiver : BroadcastReceiver() {
             return
         }
         val mode = ConnectionMode.load(appContext)
-        val target = MapProjectionTarget.load(appContext)
         if (mode != ConnectionMode.TESLA) {
             runCatching {
-                ProjectionService.start(appContext, mode = mode, target = target)
+                StartupApp.start(appContext, mode)
             }.onFailure { error ->
                 Log.e(TAG, "Bluetooth auto-start failed in LAN mode", error)
             }
         } else if (VpnService.prepare(appContext) != null) {
             Log.w(TAG, "Tesla VPN permission not yet granted; cannot auto-start in Tesla mode")
-            ProjectionState.status = "蓝牙已连接，但尚未授权 Tesla VPN，请先打开 App 授权"
+            ProjectionState.reportFailure("VPN_PERMISSION", "蓝牙已连接，但尚未授权 Tesla VPN，请先打开 App 授权")
         } else {
             prepareTesla(appContext, config, id)
         }
@@ -109,9 +107,13 @@ class BluetoothProjectionReceiver : BroadcastReceiver() {
         if (!session.isCurrent(id) || ProjectionState.running) return
         val current = BluetoothAutoStartPrefs.load(context)
         if (BluetoothAutoStartPrefs.matchesConfiguredDevice(current, config.deviceAddress) &&
-            ConnectionMode.load(context) == ConnectionMode.TESLA && TeslaVirtualIpService.isReady()
+            ConnectionMode.load(context) == ConnectionMode.TESLA
         ) {
-            runCatching { ProjectionService.start(context, mode = ConnectionMode.TESLA) }
+            if (!TeslaVirtualIpService.isReady()) {
+                ProjectionState.reportFailure("VPN_SETUP", "蓝牙已连接，Tesla 固定地址未就绪，请重试")
+                return
+            }
+            runCatching { StartupApp.start(context, ConnectionMode.TESLA) }
                 .onFailure { Log.e(TAG, "Bluetooth projection start rejected", it) }
         }
     }

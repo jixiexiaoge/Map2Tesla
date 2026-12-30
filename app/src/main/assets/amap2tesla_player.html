@@ -358,6 +358,9 @@
       border-color: rgba(134, 239, 172, .5);
     }
     #dockFpsVal {
+      display: block;
+      width: 100%;
+      padding: 3px 0;
       font-size: 15px;
       font-weight: 800;
       line-height: 1.05;
@@ -850,6 +853,7 @@
 </head>
 <body>
   <img id="screen" src="/stream" alt="特投屏车机浏览器画面">
+  <output id="streamStats" hidden style="position:fixed;top:8px;right:8px;z-index:20;pointer-events:none;padding:6px 10px;background:#101820db;color:white;border-radius:8px;font:14px monospace"></output>
   <aside id="dockBar" class="dock-bar" aria-label="应用侧栏">
     <div class="dock-section dock-top">
       <button id="dockToggleBtn" type="button" class="dock-item dock-fps-toggle" title="点击折叠 Dock 栏">
@@ -1050,7 +1054,7 @@
     const appDrawerBody = document.getElementById('appDrawerBody');
     let recentPackages = [];
     let lastRenderedTasksKey = '';
-    const PLAYER_REVISION = '20261221-2';
+    const PLAYER_REVISION = '20261230-1';
     let control = null;
     let heartbeatTimer = null;
     let retryTimer = null;
@@ -1060,7 +1064,6 @@
     let viewportTimer = null;
     let interactive = true;
     let lastDisplayId = -1;
-    let lastStreamReloadAt = 0;
     let audioFormat = '';
     let audioContext = null;
     let audioProcessor = null;
@@ -1071,6 +1074,21 @@
     let audioChunks = [];
     let audioPending = new Uint8Array(0);
     let streamHealthy = false;
+    let loadedDisplay = -1;
+    let streamRetries = 0;
+    const streamStats = document.getElementById('streamStats');
+    streamStats.hidden = true;
+    dockToggleBtn.title = '点击数字显示诊断，点击箭头折叠';
+    dockFpsVal.addEventListener('click', event => {
+      event.stopPropagation();
+      streamStats.hidden = !streamStats.hidden;
+    });
+
+    function heartbeat() {
+      const visible = !document.hidden && streamHealthy && !retryReloadStream &&
+        loadedDisplay >= 0 && loadedDisplay === lastDisplayId && screen.naturalWidth > 0;
+      return visible ? { type: 'ping', frameDisplay: loadedDisplay } : { type: 'ping' };
+    }
 
     function showStatus(reason) {
       statusReason.textContent = reason;
@@ -1097,6 +1115,7 @@
     }
 
     screen.addEventListener('load', () => {
+      loadedDisplay = lastDisplayId;
       if (streamHealthy) {
         retryReloadStream = false;
         markConnected();
@@ -1104,13 +1123,14 @@
     });
 
     screen.addEventListener('error', () => {
+      loadedDisplay = -1;
       scheduleRetry('视频流连接异常', true);
     });
 
-    function reloadStream(reason, force = false) {
+    function reloadStream(reason, retry = false) {
       const now = Date.now();
-      if (!force && now - lastStreamReloadAt < 1500) return;
-      lastStreamReloadAt = now;
+      loadedDisplay = -1;
+      if (retry) streamRetries++;
       showStatus(reason || '正在刷新投屏画面...');
       screen.src = '/stream?t=' + now;
     }
@@ -1129,7 +1149,7 @@
         clearInterval(heartbeatTimer);
         heartbeatTimer = setInterval(() => {
           if (control === socket && socket.readyState === WebSocket.OPEN) {
-            socket.send(JSON.stringify({ type: 'ping' }));
+            socket.send(JSON.stringify(heartbeat()));
           }
         }, 2000);
         reportViewport();
@@ -2063,6 +2083,8 @@
         }
         if (dockFpsVal) {
           dockFpsVal.textContent = Number(health.fps) > 0 ? Number(health.fps).toFixed(0) : '--';
+          const age = health.frameAgeMs >= 0 ? health.frameAgeMs + ' ms' : '--';
+          streamStats.textContent = `编码 ${dockFpsVal.textContent} FPS · 最近帧 ${age} · 重连 ${streamRetries}`;
         }
         if (health.currentPackage !== undefined) latestMainPackage = health.currentPackage || '';
         if (Array.isArray(health.apps)) {
@@ -2117,6 +2139,7 @@
       } catch (error) {
         streamHealthy = false;
         if (dockFpsVal) dockFpsVal.textContent = '--';
+        streamStats.textContent = `连接中断 · 重连 ${streamRetries}`;
         scheduleRetry('无法连接手机投屏服务', true);
       }
     }

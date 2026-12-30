@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -46,6 +47,9 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import com.jixiexiaoge.drivingassist.ui.components.AppChip
 import com.jixiexiaoge.drivingassist.ui.components.AppPanelHeader
+import com.jixiexiaoge.drivingassist.ui.components.controlSize
+import com.jixiexiaoge.drivingassist.ui.theme.AppColors
+import com.jixiexiaoge.drivingassist.ui.theme.AppShapes
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -55,6 +59,7 @@ import androidx.compose.ui.unit.sp
 import com.jixiexiaoge.drivingassist.ui.utils.localized
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -71,13 +76,13 @@ private const val SEGMENT_PAGE_SIZE = 60
  */
 private data class TripPlayRequest(val segment: TripSegment, val seekMs: Long?)
 
-private val TripBg = Color(0xFF0B1220)
-private val TripCardBg = Color(0xFF16233A)
-private val TripTextMain = Color(0xFFE8F1FF)
-private val TripTextDim = Color(0xFF7D93AD)
-private val TripAccent = Color(0xFF38BDF8)
-private val TripWarn = Color(0xFFFBBF24)
-private val TripDanger = Color(0xFFF87171)
+private val TripBg = AppColors.Bg
+private val TripCardBg = AppColors.Surface1
+private val TripTextMain = AppColors.TextPrimary
+private val TripTextDim = AppColors.TextTertiary
+private val TripAccent = AppColors.Accent
+private val TripWarn = AppColors.Amber
+private val TripDanger = AppColors.Red
 
 /**
  * 连接状态机（2026-11-27）。
@@ -355,7 +360,10 @@ private fun TripConnectScreen(
         ) {
             TripConnectionStatus(state, manualOpen)
             if (state is Conn.Broken || state is Conn.NoAddress) {
-                Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    Modifier.padding(top = 16.dp).horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     val retry = if (state is Conn.Broken) localized("重试", "Retry") else localized("重新读取", "Re-read")
                     TripActionChip(retry, onRetry, primary = false)
                     if (!manualOpen) {
@@ -378,14 +386,14 @@ private fun TripConnectScreen(
                 Text(
                     localized("手动指定地址 ›", "Enter address ›"),
                     color = TripTextDim,
-                    fontSize = 11.sp,
-                    modifier = Modifier.clickable(onClick = onOpenManual).padding(6.dp),
+                    fontSize = 12.sp,
+                    modifier = Modifier.clickable(onClick = onOpenManual).controlSize().padding(6.dp),
                 )
             }
 
             Spacer(Modifier.height(20.dp))
             TripActionChip(localized("浏览本机离线档案", "Browse offline trips"), onOpenOffline, false, "trip-open-offline")
-            Text(localized("不需要连接车机", "Works without the device"), color = TripTextDim, fontSize = 11.sp)
+            Text(localized("不需要连接车机", "Works without the device"), color = TripTextDim, fontSize = 12.sp)
         }
     }
 }
@@ -407,7 +415,7 @@ private fun TripConnectionStatus(state: Conn, manualOpen: Boolean) {
         title,
         color = when (state) {
             is Conn.Broken -> TripDanger
-            is Conn.Ready -> Color(0xFF34D399)
+            is Conn.Ready -> AppColors.Green
             else -> TripTextMain
         },
         fontSize = 14.sp,
@@ -415,7 +423,7 @@ private fun TripConnectionStatus(state: Conn, manualOpen: Boolean) {
         textAlign = TextAlign.Center,
     )
     if (detail != null) {
-        Text(detail, Modifier.padding(top = 6.dp), color = TripTextDim, fontSize = 11.sp, textAlign = TextAlign.Center)
+        Text(detail, Modifier.padding(top = 6.dp), color = TripTextDim, fontSize = 12.sp, textAlign = TextAlign.Center)
     }
 }
 
@@ -446,16 +454,17 @@ private fun TripActionChip(
 ) {
     Text(
         label,
-        color = if (primary) Color(0xFF0B1220) else TripAccent,
+        color = if (primary) AppColors.Bg else TripAccent,
         fontSize = 12.sp,
         fontWeight = if (primary) FontWeight.SemiBold else FontWeight.Normal,
         modifier = Modifier
             .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
             .background(
-                if (primary) TripAccent else Color(0x2238BDF8),
-                RoundedCornerShape(12.dp),
+                if (primary) TripAccent else AppColors.AccentFill,
+                AppShapes.Sm,
             )
             .clickable(onClick = onClick)
+            .controlSize()
             .padding(horizontal = 16.dp, vertical = 7.dp),
     )
 }
@@ -479,7 +488,7 @@ private fun ManualIpPanel(
 ) {
     Column(
         Modifier.fillMaxWidth()
-            .background(TripCardBg, RoundedCornerShape(12.dp))
+            .background(TripCardBg, AppShapes.Sm)
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -495,8 +504,8 @@ private fun ManualIpPanel(
                 Text(
                     localized("收起", "Hide"),
                     color = TripTextDim,
-                    fontSize = 11.sp,
-                    modifier = Modifier.clickable(onClick = onClose).padding(4.dp),
+                    fontSize = 12.sp,
+                    modifier = Modifier.clickable(onClick = onClose).controlSize().padding(4.dp),
                 )
             }
         }
@@ -510,7 +519,7 @@ private fun ManualIpPanel(
                 singleLine = true,
                 enabled = !connecting,
                 isError = error != null,
-                placeholder = { Text("10.0.0.222", fontSize = 12.sp, color = Color(0xFF64748B)) },
+                placeholder = { Text("10.0.0.222", fontSize = 12.sp, color = AppColors.TextTertiary) },
                 textStyle = TextStyle(color = TripTextMain, fontSize = 13.sp),
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Uri,
@@ -523,7 +532,8 @@ private fun ManualIpPanel(
                     errorBorderColor = TripDanger,
                     cursorColor = TripAccent,
                 ),
-                modifier = Modifier.weight(1f).height(52.dp).testTag("trip-manual-input"),
+                shape = AppShapes.Sm,
+                modifier = Modifier.weight(1f).heightIn(min = 52.dp).testTag("trip-manual-input"),
             )
             TripActionChip(
                 if (connecting) localized("连接中…", "Connecting…") else localized("连接", "Connect"),
@@ -533,7 +543,7 @@ private fun ManualIpPanel(
             )
         }
         if (error != null) {
-            Text(error, color = TripDanger, fontSize = 11.sp)
+            Text(error, color = TripDanger, fontSize = 12.sp)
         }
         Text(
             localized(
@@ -541,7 +551,7 @@ private fun ManualIpPanel(
                 "IP only (port fixed at 7000); remembered after success",
             ),
             color = TripTextDim,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
         )
     }
 }
@@ -690,7 +700,7 @@ private fun RouteListHeader(
     )
     if (online != null) {
         Row(
-            Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             AppChip(
@@ -820,9 +830,10 @@ private fun ConfirmArchiveDeletion(summary: String, onDismiss: () -> Unit, onCon
 private fun TripRouteRow(route: TripRoute, downloaded: Int, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth()
-            .background(Color(0xFF16233A), RoundedCornerShape(12.dp))
+            .background(AppColors.Surface1, AppShapes.Sm)
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .heightIn(min = 44.dp)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -833,7 +844,7 @@ private fun TripRouteRow(route: TripRoute, downloaded: Int, onClick: () -> Unit)
                     ?: route.startAtLabel
                     ?: route.startAtMs?.let { formatWallClock(it) }
                     ?: route.routeId,
-                color = Color(0xFFE8F1FF),
+                color = AppColors.TextPrimary,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
@@ -846,8 +857,8 @@ private fun TripRouteRow(route: TripRoute, downloaded: Int, onClick: () -> Unit)
             }
             Text(
                 if (parts.isEmpty()) route.routeId else parts.joinToString(" · "),
-                color = Color(0xFF7D93AD),
-                fontSize = 11.sp,
+                color = AppColors.TextTertiary,
+                fontSize = 12.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -855,10 +866,10 @@ private fun TripRouteRow(route: TripRoute, downloaded: Int, onClick: () -> Unit)
         if (downloaded > 0) {
             Text(
                 localized("已下载 $downloaded", "Saved $downloaded"),
-                color = Color(0xFF34D399),
-                fontSize = 11.sp,
+                color = AppColors.Green,
+                fontSize = 12.sp,
                 modifier = Modifier
-                    .background(Color(0x2234D399), RoundedCornerShape(8.dp))
+                    .background(AppColors.Green.copy(alpha = 0.12f), AppShapes.Sm)
                     .padding(horizontal = 8.dp, vertical = 3.dp),
             )
         }
@@ -893,7 +904,7 @@ private fun TripDetailPage(
      * 复位，头部与 Tab 自然回来。
      */
     var isPlayingVideo by remember { mutableStateOf(false) }
-    Column(modifier.fillMaxSize().background(Color(0xFF0B1220)).testTag("trip-detail-page")) {
+    Column(modifier.fillMaxSize().background(AppColors.Bg).testTag("trip-detail-page")) {
         if (!isPlayingVideo) {
             TripHeader(
                 title = route.startAtLabel ?: route.startAtMs?.let { formatWallClock(it) } ?: route.routeId,
@@ -901,22 +912,23 @@ private fun TripDetailPage(
                 onBack = onBack,
             )
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 TripTab.entries.forEach { candidate ->
                     val selected = candidate == tab
                     Text(
                         localized(candidate.zh, candidate.en),
-                        color = if (selected) Color(0xFF38BDF8) else Color(0xFF7D93AD),
+                        color = if (selected) AppColors.Accent else AppColors.TextTertiary,
                         fontSize = 13.sp,
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
                         modifier = Modifier
                             .background(
-                                if (selected) Color(0x3338BDF8) else Color(0x1AFFFFFF),
-                                RoundedCornerShape(14.dp),
+                                if (selected) AppColors.AccentFill else AppColors.ChipIdle,
+                                AppShapes.Md,
                             )
                             .clickable { tab = candidate }
+                            .controlSize()
                             .padding(horizontal = 14.dp, vertical = 6.dp),
                     )
                 }
@@ -982,7 +994,6 @@ private fun SegmentsTab(
     var hasMore by remember { mutableStateOf(false) }
     var loadingMore by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val context = LocalContext.current
 
     fun sortKey() = if (sortDesc) "desc" else "asc"
 
@@ -1089,15 +1100,17 @@ private fun SegmentsTab(
         notice?.let {
             Text(
                 it,
-                color = Color(0xFFFBBF24),
-                fontSize = 11.sp,
+                color = TripWarn,
+                fontSize = 12.sp,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
             )
         }
         // 工具条：倒序（刚停下车看最后一段）/ 仅已下载
         if (client != null || downloadedIds.isNotEmpty()) {
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                Modifier.fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 if (client != null) {
@@ -1138,7 +1151,7 @@ private fun SegmentsTab(
                     val local = segment.segmentId in downloadedIds
                     Row(
                         Modifier.fillMaxWidth()
-                            .background(Color(0xFF16233A), RoundedCornerShape(10.dp))
+                            .background(AppColors.Surface1, AppShapes.Sm)
                             .clickable { playing = segment; playingSeek = null }
                             .padding(horizontal = 10.dp, vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -1159,7 +1172,7 @@ private fun SegmentsTab(
                             )
                             Text(
                                 if (window != null) "$segLabel · $window" else segLabel,
-                                color = Color(0xFFE8F1FF),
+                                color = AppColors.TextPrimary,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
@@ -1175,8 +1188,8 @@ private fun SegmentsTab(
                             }
                             Text(
                                 meta.joinToString(" · "),
-                                color = Color(0xFF7D93AD),
-                                fontSize = 11.sp,
+                                color = AppColors.TextTertiary,
+                                fontSize = 12.sp,
                                 maxLines = 1,
                             )
                         }
@@ -1184,10 +1197,10 @@ private fun SegmentsTab(
                             // 已下载：给"删除"而不是只显示一个绿字，便于释放空间
                             Text(
                                 localized("删除", "Delete"),
-                                color = Color(0xFFF87171),
-                                fontSize = 11.sp,
+                                color = AppColors.Red,
+                                fontSize = 12.sp,
                                 modifier = Modifier
-                                    .background(Color(0x22F87171), RoundedCornerShape(8.dp))
+                                    .background(AppColors.Red.copy(alpha = 0.12f), AppShapes.Sm)
                                     .clickable {
                                         scope.launch {
                                             val deleted = withContext(Dispatchers.IO) {
@@ -1200,6 +1213,7 @@ private fun SegmentsTab(
                                             reloadToken++
                                         }
                                     }
+                                    .controlSize()
                                     .padding(horizontal = 9.dp, vertical = 3.dp),
                             )
                         } else if (downloading == segment.segmentId) {
@@ -1209,51 +1223,52 @@ private fun SegmentsTab(
                             ) {
                                 Text(
                                     formatBytes(downloadProgress),
-                                    color = Color(0xFF38BDF8),
-                                    fontSize = 11.sp,
+                                    color = AppColors.Accent,
+                                    fontSize = 12.sp,
                                 )
                                 Text(
                                     localized("取消", "Cancel"),
-                                    color = Color(0xFFF87171),
-                                    fontSize = 11.sp,
+                                    color = AppColors.Red,
+                                    fontSize = 12.sp,
                                     modifier = Modifier
-                                        .background(Color(0x22F87171), RoundedCornerShape(8.dp))
+                                        .background(AppColors.Red.copy(alpha = 0.12f), AppShapes.Sm)
                                         .clickable {
                                             downloadJob?.cancel()
-                                            downloadJob = null
-                                            downloading = null
                                         }
+                                        .controlSize()
                                         .padding(horizontal = 8.dp, vertical = 3.dp),
                                 )
                             }
                         } else {
                             Text(
                                 localized("下载", "Save"),
-                                color = Color(0xFF38BDF8),
-                                fontSize = 11.sp,
+                                color = AppColors.Accent,
+                                fontSize = 12.sp,
                                 modifier = Modifier
-                                    .background(Color(0x2238BDF8), RoundedCornerShape(8.dp))
-                                    .clickable {
+                                    .background(AppColors.AccentFill, AppShapes.Sm)
+                                    .clickable(enabled = downloading == null) {
                                         if (client == null) {
                                             notice = localized("未连接车机，无法下载", "Not connected")
                                             return@clickable
                                         }
                                         downloading = segment.segmentId
                                         downloadProgress = 0L
-                                        downloadJob = scope.launch {
-                                            val result = TripDownloader.download(
-                                                context = context,
-                                                client = client,
-                                                archive = archive,
-                                                deviceId = deviceId,
-                                                routeId = route.routeId,
-                                                segmentId = segment.segmentId,
-                                                onProgress = { downloadProgress = it },
-                                            )
-                                            downloading = null
-                                            downloadJob = null
+                                        downloadJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                                            val result = try {
+                                                TripDownloader.download(
+                                                    client = client,
+                                                    archive = archive,
+                                                    deviceId = deviceId,
+                                                    routeId = route.routeId,
+                                                    archiveLabel = route.startAtLabel,
+                                                    segmentId = segment.segmentId,
+                                                    onProgress = { downloadProgress = it },
+                                                )
+                                            } finally {
+                                                downloading = null
+                                                downloadJob = null
+                                            }
                                             notice = if (result.isSuccess) {
-                                                archive.touchRoute(deviceId, route.routeId, route.startAtLabel)
                                                 localized("已保存到本地", "Saved")
                                             } else {
                                                 localized(
@@ -1263,6 +1278,7 @@ private fun SegmentsTab(
                                             }
                                         }
                                     }
+                                    .controlSize()
                                     .padding(horizontal = 10.dp, vertical = 3.dp),
                             )
                         }
@@ -1276,7 +1292,7 @@ private fun SegmentsTab(
                             } else {
                                 localized("加载更多分段…", "Load more")
                             },
-                            color = Color(0xFF38BDF8),
+                            color = AppColors.Accent,
                             fontSize = 12.sp,
                             textAlign = TextAlign.Center,
                             modifier = Modifier
@@ -1309,6 +1325,7 @@ private fun SegmentsTab(
                                         loadingMore = false
                                     }
                                 }
+                                .controlSize()
                                 .padding(vertical = 10.dp),
                         )
                     }
@@ -1340,10 +1357,10 @@ private fun ReportHeroCard(
      */
     Column(
         modifier
-            .background(Color(0xFF16233A), RoundedCornerShape(12.dp))
+            .background(AppColors.Surface1, AppShapes.Sm)
             .padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
-        Text(label, color = Color(0xFF7D93AD), fontSize = 11.sp)
+        Text(label, color = AppColors.TextTertiary, fontSize = 12.sp)
         Text(
             value,
             color = accent,
@@ -1373,8 +1390,8 @@ private fun ReportHeroCard(
         if (!note.isNullOrBlank()) {
             Text(
                 note,
-                color = Color(0x887D93AD),
-                fontSize = 11.sp,
+                color = AppColors.TextTertiary.copy(alpha = 0.7f),
+                fontSize = 12.sp,
                 modifier = Modifier.padding(top = 4.dp),
             )
         }
@@ -1389,10 +1406,10 @@ private fun ReportHeroCard(
  */
 /** 事件类别 → 左侧色条颜色（刹车珊瑚红 / 加速琥珀 / 控制电光蓝 / 其它中性）。 */
 private fun eventAccent(category: String?): Color = when (category?.lowercase()) {
-    "brake" -> Color(0xFFF87171)
-    "accel" -> Color(0xFFFBBF24)
-    "control" -> Color(0xFF38BDF8)
-    else -> Color(0x557D93AD)
+    "brake" -> AppColors.Red
+    "accel" -> AppColors.Amber
+    "control" -> AppColors.Accent
+    else -> AppColors.TextTertiary.copy(alpha = 0.55f)
 }
 
 /** 分段工具条上的过滤胶囊。 */
@@ -1400,14 +1417,15 @@ private fun eventAccent(category: String?): Color = when (category?.lowercase())
 private fun SegFilterChip(label: String, selected: Boolean, onClick: () -> Unit) {
     Text(
         label,
-        color = if (selected) Color(0xFF38BDF8) else Color(0xFF7D93AD),
-        fontSize = 11.sp,
+        color = if (selected) AppColors.Accent else AppColors.TextTertiary,
+        fontSize = 12.sp,
         modifier = Modifier
             .background(
-                if (selected) Color(0x3338BDF8) else Color(0x1AFFFFFF),
-                RoundedCornerShape(10.dp),
+                if (selected) AppColors.AccentFill else AppColors.ChipIdle,
+                AppShapes.Sm,
             )
             .clickable(onClick = onClick)
+            .controlSize()
             .padding(horizontal = 10.dp, vertical = 4.dp),
     )
 }
@@ -1497,7 +1515,7 @@ private fun ReportTab(
                         ReportHeroCard(
                             label = localized("总时长", "Duration"),
                             value = data.durationMs?.let { formatDuration(it) } ?: "--",
-                            accent = Color(0xFF34D399),
+                            accent = AppColors.Green,
                             modifier = Modifier.weight(1f),
                         )
                     }
@@ -1527,7 +1545,7 @@ private fun ReportTab(
                         ReportHeroCard(
                             label = localized("辅助驾驶里程", "Assist distance"),
                             value = data.assistDistanceM?.let { formatDistance(it) } ?: "--",
-                            accent = Color(0xFF34D399),
+                            accent = AppColors.Green,
                             ratio = distanceRatio,
                             note = data.distanceM?.let {
                                 localized("总里程 ${formatDistance(it)}", "of ${formatDistance(it)}")
@@ -1539,7 +1557,7 @@ private fun ReportTab(
                         Modifier
                             .fillMaxWidth()
                             .padding(top = 8.dp)
-                            .background(Color(0xFF16233A), RoundedCornerShape(12.dp))
+                            .background(AppColors.Surface1, AppShapes.Sm)
                             .padding(horizontal = 12.dp, vertical = 6.dp),
                     ) {
                         TripField(
@@ -1554,14 +1572,14 @@ private fun ReportTab(
                     if (data.extras.isNotEmpty()) {
                         Text(
                             localized("补充统计", "More stats"),
-                            color = Color(0xFF7D93AD),
-                            fontSize = 11.sp,
+                            color = AppColors.TextTertiary,
+                            fontSize = 12.sp,
                             modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
                         )
                         Column(
                             Modifier
                                 .fillMaxWidth()
-                                .background(Color(0x3316233A), RoundedCornerShape(12.dp))
+                                .background(AppColors.Surface2, AppShapes.Sm)
                                 .padding(horizontal = 10.dp, vertical = 6.dp),
                         ) {
                             data.extras.forEach { (key, value) ->
@@ -1572,12 +1590,13 @@ private fun ReportTab(
                 }
                 Text(
                     localized("重新读取", "Reload"),
-                    color = Color(0xFF38BDF8),
+                    color = AppColors.Accent,
                     fontSize = 12.sp,
                     modifier = Modifier
                         .padding(top = 12.dp)
-                        .background(Color(0x2238BDF8), RoundedCornerShape(10.dp))
+                        .background(AppColors.AccentFill, AppShapes.Sm)
                         .clickable { reload++ }
+                        .controlSize()
                         .padding(horizontal = 14.dp, vertical = 6.dp),
                 )
             }
@@ -1738,32 +1757,33 @@ private fun EventsTab(
             pageError?.let { TripNote(it) }
             if (!loading) Row(Modifier.fillMaxWidth()) {
                 if (progress.hasMore && pageError == null) {
-                    Text(localized("继续加载", "Load more"), color = Color(0xFF38BDF8),
+                    Text(localized("继续加载", "Load more"), color = AppColors.Accent,
                         modifier = Modifier.clickable { nextOffset = progress.segments.size }.padding(12.dp))
                 }
                 if (progress.failures > 0 || pageError != null) {
-                    Text(localized("重新读取", "Retry"), color = Color(0xFF38BDF8),
+                    Text(localized("重新读取", "Retry"), color = AppColors.Accent,
                         modifier = Modifier.clickable { reloadToken++ }.padding(12.dp))
                 }
             }
         }
         if (categories.isNotEmpty()) {
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(8.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 (listOf<String?>(null) + categories).forEach { candidate ->
                     val selected = candidate == category
                     Text(
                         candidate ?: localized("全部", "All"),
-                        color = if (selected) Color(0xFF38BDF8) else Color(0xFF7D93AD),
-                        fontSize = 11.sp,
+                        color = if (selected) AppColors.Accent else AppColors.TextTertiary,
+                        fontSize = 12.sp,
                         modifier = Modifier
                             .background(
-                                if (selected) Color(0x3338BDF8) else Color(0x1AFFFFFF),
-                                RoundedCornerShape(10.dp),
+                                if (selected) AppColors.AccentFill else AppColors.ChipIdle,
+                                AppShapes.Sm,
                             )
                             .clickable { category = candidate }
+                            .controlSize()
                             .padding(horizontal = 10.dp, vertical = 4.dp),
                     )
                 }
@@ -1791,7 +1811,7 @@ private fun EventsTab(
                     }
                     Row(
                         Modifier.fillMaxWidth()
-                            .background(Color(0xFF16233A), RoundedCornerShape(10.dp)),
+                            .background(AppColors.Surface1, AppShapes.Sm),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(
@@ -1808,7 +1828,7 @@ private fun EventsTab(
                             Text(
                                 listOfNotNull(event.atText, event.title).joinToString(" · ")
                                     .ifBlank { event.type ?: "—" },
-                                color = Color(0xFFE8F1FF),
+                                color = AppColors.TextPrimary,
                                 fontSize = 12.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -1816,8 +1836,8 @@ private fun EventsTab(
                             event.detail?.let {
                                 Text(
                                     it,
-                                    color = Color(0xFF7D93AD),
-                                    fontSize = 11.sp,
+                                    color = AppColors.TextTertiary,
+                                    fontSize = 12.sp,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -1826,11 +1846,12 @@ private fun EventsTab(
                         if (located != null) {
                             Text(
                                 localized("▶ 回放", "▶ Play"),
-                                color = Color(0xFF38BDF8),
-                                fontSize = 11.sp,
+                                color = AppColors.Accent,
+                                fontSize = 12.sp,
                                 modifier = Modifier
-                                    .background(Color(0x2238BDF8), RoundedCornerShape(8.dp))
+                                    .background(AppColors.AccentFill, AppShapes.Sm)
                                     .clickable { onPlayEvent(located.first, located.second) }
+                                    .controlSize()
                                     .padding(horizontal = 9.dp, vertical = 4.dp),
                             )
                         }
@@ -1878,11 +1899,11 @@ private fun TripField(label: String, value: String?) {
         Modifier.fillMaxWidth().padding(vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(label, color = Color(0xFF7D93AD), fontSize = 12.sp, modifier = Modifier.weight(1f))
+        Text(label, color = AppColors.TextTertiary, fontSize = 12.sp, modifier = Modifier.weight(1f))
         Text(
             // null 显示 "--" 而不是 0：0 会被读成"确实是 0"
             value ?: "--",
-            color = Color(0xFFE8F1FF),
+            color = AppColors.TextPrimary,
             fontSize = 12.sp,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
@@ -1894,12 +1915,12 @@ private fun TripField(label: String, value: String?) {
 private fun TripNote(text: String) {
     Text(
         text,
-        color = Color(0xFFFBBF24),
-        fontSize = 11.sp,
+        color = AppColors.Amber,
+        fontSize = 12.sp,
         modifier = Modifier
             .fillMaxWidth()
             .padding(bottom = 8.dp)
-            .background(Color(0x22FBBF24), RoundedCornerShape(8.dp))
+            .background(AppColors.Amber.copy(alpha = 0.12f), AppShapes.Sm)
             .padding(horizontal = 8.dp, vertical = 5.dp),
     )
 }
@@ -1907,14 +1928,14 @@ private fun TripNote(text: String) {
 @Composable
 private fun TripLoading() {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        CircularProgressIndicator(Modifier.size(26.dp), color = Color(0xFF38BDF8))
+        CircularProgressIndicator(Modifier.size(26.dp), color = AppColors.Accent)
     }
 }
 
 @Composable
 private fun TripEmpty(text: String) {
     Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-        Text(text, color = Color(0xFF7D93AD), fontSize = 12.sp)
+        Text(text, color = AppColors.TextTertiary, fontSize = 12.sp)
     }
 }
 
@@ -1926,10 +1947,10 @@ private fun TripErrorBox(
     onSecondary: (() -> Unit)? = null,
 ) {
     Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(message, color = TripDanger, fontSize = 12.sp, textAlign = TextAlign.Center)
             Row(
-                Modifier.padding(top = 10.dp),
+                Modifier.padding(top = 8.dp).horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
@@ -1937,8 +1958,9 @@ private fun TripErrorBox(
                     color = TripAccent,
                     fontSize = 12.sp,
                     modifier = Modifier
-                        .background(Color(0x2238BDF8), RoundedCornerShape(10.dp))
+                        .background(AppColors.AccentFill, AppShapes.Sm)
                         .clickable(onClick = onRetry)
+                        .controlSize()
                         .padding(horizontal = 14.dp, vertical = 6.dp),
                 )
                 if (secondaryLabel != null && onSecondary != null) {
@@ -1947,8 +1969,9 @@ private fun TripErrorBox(
                         color = TripTextDim,
                         fontSize = 12.sp,
                         modifier = Modifier
-                            .background(Color(0x1AFFFFFF), RoundedCornerShape(10.dp))
+                            .background(AppColors.ChipIdle, AppShapes.Sm)
                             .clickable(onClick = onSecondary)
+                            .controlSize()
                             .padding(horizontal = 14.dp, vertical = 6.dp),
                     )
                 }

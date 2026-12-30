@@ -32,49 +32,49 @@ import androidx.compose.ui.unit.sp
  */
 object AppColors {
     /** 页面底。比纯黑亮一档，OLED 上也仍有层次 */
-    val Bg = Color(0xFF090E1A)
+    val Bg = Color(0xFF101012)
 
     /** 一级容器（卡片、列表项、面板底） */
-    val Surface1 = Color(0xFF111827)
+    val Surface1 = Color(0xFF1C1C1E)
 
     /** 二级容器（卡片内区块、输入框、未激活芯片） */
-    val Surface2 = Color(0xFF1A2436)
+    val Surface2 = Color(0xFF2C2C2E)
 
     /** 悬浮 / 激活（浮层、选中芯片、按下态） */
-    val Surface3 = Color(0xFF243147)
+    val Surface3 = Color(0xFF3A3A3C)
 
     /** 唯一的描边色。低饱和灰蓝，绝不用彩色描边表达状态 */
-    val Border = Color(0xFF2C3A50)
+    val Border = Color(0xFF48484A)
 
     /** 更淡的描边（大容器外框，几乎只是区分边界） */
     val BorderSoft = Color(0x14FFFFFF)
 
     /** 正文（最重要的一行） */
-    val TextPrimary = Color(0xFFF1F5F9)
+    val TextPrimary = Color(0xFFF5F5F7)
 
     /** 次要信息（副标题、单位、说明） */
-    val TextSecondary = Color(0xFFA6B5C8)
+    val TextSecondary = Color(0xFFC7C7CC)
 
     /** 三级信息（时间戳、极其次要的角标） */
-    val TextTertiary = Color(0xFF7D93AD)
+    val TextTertiary = Color(0xFFAEAEB2)
 
     /** 唯一主题高亮蓝。所有"可点 / 选中 / 当前"都用它 */
-    val Accent = Color(0xFF38BDF8)
+    val Accent = Color(0xFF70B7FF)
 
     /** 高亮蓝的低透明度填充（选中芯片底） */
-    val AccentFill = Color(0x3338BDF8)
+    val AccentFill = Color(0x240A84FF)
 
     /** 语义绿：正常 / 已开启 / 已连接 */
-    val Green = Color(0xFF22C55E)
+    val Green = Color(0xFF55D878)
 
     /** 语义琥珀：需要注意 / 待确认 */
-    val Amber = Color(0xFFF59E0B)
+    val Amber = Color(0xFFFFB340)
 
     /** 语义红：危险 / 失效 / 告警 */
-    val Red = Color(0xFFEF4444)
+    val Red = Color(0xFFFF7770)
 
     /** 半透明浮层底（需要压在内容上又要透出一点底的时候） */
-    val Scrim = Color(0xE60B1220)
+    val Scrim = Color(0xEB1C1C1E)
 
     /** 中性芯片底（未选中） */
     val ChipIdle = Color(0x1AFFFFFF)
@@ -113,16 +113,16 @@ object AppShapes {
  * 这类**决定要不要相信它**的信息 —— 看不清就只能凑近看，那是驾驶分心。
  *
  * 约定：
- * - [Micro] 11sp：只给纯辅助角标（单位、路名、图例），不能再小
- * - [Body] 12sp：正文与按钮副标题
- * - [Title] 14sp：区块标题、主操作按钮
- * - [Headline] 15sp：页面标题
+ * - [Micro]：辅助角标
+ * - [Body]：正文与按钮副标题
+ * - [Title]：区块标题、主操作按钮
+ * - [Headline]：页面标题
  */
 object AppType {
-    const val Micro = 11
-    const val Body = 12
-    const val Title = 14
-    const val Headline = 15
+    const val Micro = 12
+    const val Body = 13
+    const val Title = 15
+    const val Headline = 17
 
     /*
      * sp 版本不做成 `const val`：TextUnit 不是编译期常量（Kotlin 只允许基本类型与 String）。

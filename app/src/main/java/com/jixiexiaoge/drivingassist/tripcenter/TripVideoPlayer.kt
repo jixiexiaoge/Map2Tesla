@@ -1,6 +1,5 @@
 package com.jixiexiaoge.drivingassist.tripcenter
 
-import android.content.Context
 import android.util.Log
 import android.view.LayoutInflater
 import android.view.View
@@ -9,6 +8,11 @@ import com.jixiexiaoge.drivingassist.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import com.jixiexiaoge.drivingassist.ui.components.controlSize
+import com.jixiexiaoge.drivingassist.ui.theme.AppColors
+import com.jixiexiaoge.drivingassist.ui.theme.AppShapes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,7 +21,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -45,6 +48,8 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import com.jixiexiaoge.drivingassist.ui.utils.localized
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
@@ -276,7 +281,7 @@ internal fun TripVideoPlayer(
 
     LaunchedEffect(speed) { player?.setPlaybackSpeed(speed) }
 
-    Column(modifier.background(Color(0xFF0B1220))) {
+    Column(modifier.background(AppColors.Bg)) {
         /*
          * 单行工具栏（2026-11-29 压缩）。
          *
@@ -299,101 +304,111 @@ internal fun TripVideoPlayer(
         ) {
             Text(
                 localized("‹ 收起", "‹ Close"),
-                color = Color(0xFF38BDF8),
+                color = AppColors.Accent,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier
                     .clickable(onClick = onClose)
+                    .controlSize()
                     .padding(horizontal = 4.dp, vertical = 2.dp),
             )
 
-            val segLabel = segment.index?.let {
-                localized("第${it + 1}段", "S${it + 1}")
-            } ?: segment.segmentId.take(8)
-            val timeOnly = segment.startAtMs?.let { TripCenterClient.formatTimeOfDay(it) }
-            val sourceLabel = if (localFile != null) {
-                localized("本地", "local")
-            } else {
-                localized("在线", "online")
-            }
-            Text(
-                listOfNotNull(segLabel, timeOnly, sourceLabel).joinToString("·"),
-                color = Color(0xFF7D93AD),
-                fontSize = 11.sp,
-                maxLines = 1,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-
-            NavChip(label = localized("‹上", "‹"), enabled = hasPrev, onClick = onPrev)
-            if (hasPrev || hasNext) {
+            Row(
+                Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                val segLabel = segment.index?.let {
+                    localized("第${it + 1}段", "S${it + 1}")
+                } ?: segment.segmentId.take(8)
+                val timeOnly = segment.startAtMs?.let { TripCenterClient.formatTimeOfDay(it) }
+                val sourceLabel = if (localFile != null) {
+                    localized("本地", "local")
+                } else {
+                    localized("在线", "online")
+                }
                 Text(
-                    if (autoAdvance) localized("连播", "Auto") else localized("单播", "Once"),
-                    color = if (autoAdvance) Color(0xFF38BDF8) else Color(0xFF7D93AD),
-                    fontSize = 11.sp,
+                    listOfNotNull(segLabel, timeOnly, sourceLabel).joinToString("·"),
+                    color = AppColors.TextTertiary,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 4.dp),
+                )
+
+                NavChip(label = localized("‹上", "‹"), enabled = hasPrev, onClick = onPrev)
+                if (hasPrev || hasNext) {
+                    Text(
+                        if (autoAdvance) localized("连播", "Auto") else localized("单播", "Once"),
+                        color = if (autoAdvance) AppColors.Accent else AppColors.TextTertiary,
+                        fontSize = 12.sp,
+                        modifier = Modifier
+                            .background(
+                                if (autoAdvance) AppColors.AccentFill else AppColors.ChipIdle,
+                                AppShapes.Sm,
+                            )
+                            .clickable { autoAdvance = !autoAdvance }
+                            .controlSize()
+                            .padding(horizontal = 6.dp, vertical = 3.dp),
+                    )
+                }
+                NavChip(label = localized("下›", "›"), enabled = hasNext, onClick = onNext)
+
+                // 倍速：点按循环、长按回 1.0x
+                Text(
+                    formatSpeed(speed),
+                    color = AppColors.Accent,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier
+                        .background(AppColors.AccentFill, AppShapes.Sm)
+                        .combinedClickable(
+                            onClick = {
+                                val idx = SPEED_STEPS.indexOf(speed)
+                                speed = SPEED_STEPS[(idx + 1) % SPEED_STEPS.size]
+                            },
+                            onLongClick = { speed = 1f },
+                        )
+                        .controlSize()
+                        .padding(horizontal = 6.dp, vertical = 3.dp),
+                )
+
+                /*
+                 * HUD 开关（2026-11-29）。
+                 *
+                 * 文案分四态而不是"开/关"两态：`无HUD` 明确告诉用户"这段没有车辆日志"，
+                 * 否则会被当成开关坏了。点一下即可整体关掉叠层（只想看纯画面时）。
+                 */
+                val hudLabel = when {
+                    !hudEnabled -> "HUD关"
+                    hudLoading -> "HUD…"
+                    hudTrack != null -> {
+                        val firstS = (hudTrack!!.samples.first().timeMs / 1000L).toInt()
+                        val lastS = (hudTrack!!.samples.last().timeMs / 1000L).toInt()
+                        if (firstS <= 1) "HUD ${lastS}s" else "HUD ${firstS}-${lastS}s"
+                    }
+                    else -> "无HUD"
+                }
+                Text(
+                    hudLabel,
+                    color = when {
+                        !hudEnabled -> AppColors.TextSecondary
+                        hudTrack != null -> AppColors.Green
+                        else -> AppColors.TextTertiary
+                    },
+                    fontSize = 12.sp,
+                    fontWeight = if (hudEnabled && hudTrack != null) FontWeight.Bold else FontWeight.Normal,
                     modifier = Modifier
                         .background(
-                            if (autoAdvance) Color(0x3338BDF8) else Color(0x1AFFFFFF),
-                            RoundedCornerShape(6.dp),
+                            if (hudEnabled && hudTrack != null) Color(0xFF14532D) else AppColors.ChipIdle,
+                            AppShapes.Sm,
                         )
-                        .clickable { autoAdvance = !autoAdvance }
+                        .clickable { hudEnabled = !hudEnabled }
+                        .testTag("trip-hud-toggle")
+                        .controlSize()
                         .padding(horizontal = 6.dp, vertical = 3.dp),
                 )
             }
-            NavChip(label = localized("下›", "›"), enabled = hasNext, onClick = onNext)
-
-            // 倍速：点按循环、长按回 1.0x
-            Text(
-                formatSpeed(speed),
-                color = Color(0xFF38BDF8),
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier
-                    .background(Color(0x2638BDF8), RoundedCornerShape(6.dp))
-                    .combinedClickable(
-                        onClick = {
-                            val idx = SPEED_STEPS.indexOf(speed)
-                            speed = SPEED_STEPS[(idx + 1) % SPEED_STEPS.size]
-                        },
-                        onLongClick = { speed = 1f },
-                    )
-                    .padding(horizontal = 6.dp, vertical = 3.dp),
-            )
-
-            /*
-             * HUD 开关（2026-11-29）。
-             *
-             * 文案分四态而不是"开/关"两态：`无HUD` 明确告诉用户"这段没有车辆日志"，
-             * 否则会被当成开关坏了。点一下即可整体关掉叠层（只想看纯画面时）。
-             */
-            val hudLabel = when {
-                !hudEnabled -> "HUD关"
-                hudLoading -> "HUD…"
-                hudTrack != null -> {
-                    val firstS = (hudTrack!!.samples.first().timeMs / 1000L).toInt()
-                    val lastS = (hudTrack!!.samples.last().timeMs / 1000L).toInt()
-                    if (firstS <= 1) "HUD ${lastS}s" else "HUD ${firstS}-${lastS}s"
-                }
-                else -> "无HUD"
-            }
-            Text(
-                hudLabel,
-                color = when {
-                    !hudEnabled -> Color(0xFF94A3B8)
-                    hudTrack != null -> Color(0xFF22C55E)
-                    else -> Color(0xFF64748B)
-                },
-                fontSize = 11.sp,
-                fontWeight = if (hudEnabled && hudTrack != null) FontWeight.Bold else FontWeight.Normal,
-                modifier = Modifier
-                    .background(
-                        if (hudEnabled && hudTrack != null) Color(0xFF14532D) else Color(0x1AFFFFFF),
-                        RoundedCornerShape(6.dp),
-                    )
-                    .clickable { hudEnabled = !hudEnabled }
-                    .testTag("trip-hud-toggle")
-                    .padding(horizontal = 6.dp, vertical = 3.dp),
-            )
         }
         Box(Modifier.fillMaxWidth().weight(1f).testTag("trip-video-player")) {
             AndroidView(
@@ -438,11 +453,11 @@ internal fun TripVideoPlayer(
             if (buffering && failure == null) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        CircularProgressIndicator(Modifier.size(26.dp), color = Color(0xFF38BDF8))
+                        CircularProgressIndicator(Modifier.size(26.dp), color = AppColors.Accent)
                         Text(
                             localized("正在缓冲车机视频流…", "Buffering from device…"),
-                            color = Color(0xFF7D93AD),
-                            fontSize = 11.sp,
+                            color = AppColors.TextTertiary,
+                            fontSize = 12.sp,
                             modifier = Modifier.padding(top = 8.dp),
                         )
                     }
@@ -450,12 +465,12 @@ internal fun TripVideoPlayer(
             }
             failure?.let { message ->
                 Box(
-                    Modifier.fillMaxSize().background(Color(0xE60B1220)),
+                    Modifier.fillMaxSize().background(AppColors.Scrim),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         message,
-                        color = Color(0xFFFBBF24),
+                        color = AppColors.Amber,
                         fontSize = 12.sp,
                         modifier = Modifier.padding(24.dp),
                     )
@@ -502,62 +517,82 @@ internal object TripDownloader {
     }
 
     suspend fun download(
-        context: Context,
+        client: TripCenterClient,
+        archive: TripArchiveStore,
+        deviceId: String,
+        routeId: String,
+        archiveLabel: String?,
+        segmentId: String,
+        onProgress: (Long) -> Unit,
+    ): Result<File> = withContext(Dispatchers.IO) {
+        runCatching {
+            val saved = saveSegment(client, archive, deviceId, routeId, segmentId, onProgress)
+            ensureActive()
+            runCatching {
+                archive.touchRoute(deviceId, routeId, archiveLabel)
+                client.fetchHudTrack(segmentId).getOrNull()?.let { track ->
+                    ensureActive()
+                    archive.saveHudTrack(deviceId, routeId, segmentId, track)
+                }
+            }.onFailure {
+                ensureActive()
+                Log.w(TAG, "HUD archive failed", it)
+            }
+            saved
+        }.onFailure { error ->
+            ensureActive()
+            if (error is CancellationException || error is Error) throw error
+        }
+    }
+
+    private suspend fun saveSegment(
         client: TripCenterClient,
         archive: TripArchiveStore,
         deviceId: String,
         routeId: String,
         segmentId: String,
         onProgress: (Long) -> Unit,
-    ): Result<File> = runCatching {
+    ): File = kotlinx.coroutines.coroutineScope {
         val request = okhttp3.Request.Builder()
             .url(client.downloadUrl(segmentId))
             .get()
             .build()
         // 下载是长读，且首次要车端实时转封装（1~3 秒起），读超时给到 60s
-        val http = downloadHttp
-        http.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) {
-                throw TripError.DataMissing("download/$segmentId（HTTP ${response.code}）")
-            }
-            val body = response.body ?: throw TripError.DataMissing("download/$segmentId（空响应）")
-            val declared = body.contentLength()
-            if (declared > MAX_SEGMENT_BYTES) {
-                throw java.io.IOException("分段过大：${formatBytes(declared)}")
-            }
-            val contentType = response.header("Content-Type").orEmpty()
-            // R-3 关键修复：**只包一次** buffered，并把这个实例同时交给判魔数与 saveVideo。
-            // 旧写法在 extensionFor 里内部 new BufferedInputStream(stream)，预读 8KiB 后
-            // reset 的是那个一次性包装流，随后传下去的原始 stream 已被消费掉前 8KiB
-            // （MP4 的 ftyp/moov 头就在里面）→ 落盘视频 100% 打不开。
-            body.byteStream().buffered().use { stream ->
-                val extension = extensionFor(contentType, stream)
-                archive.saveVideo(
-                    deviceId = deviceId,
-                    routeId = routeId,
-                    segmentId = segmentId,
-                    input = stream,
-                    extension = extension,
-                    onProgress = onProgress,
-                )
+        downloadHttp.newCall(request).useCancellable { response ->
+            saveResponse(response, archive, deviceId, routeId, segmentId) {
+                ensureActive()
+                onProgress(it)
             }
         }
-        // use 块返回的是 Unit，这里重新取一遍刚落盘的视频文件
-        val saved = archive.videoFile(deviceId, routeId, segmentId)
-            ?: throw java.io.IOException("视频落盘后找不到文件")
-        /*
-         * 顺手把这条分段的 HUD 轨迹一起归档（2026-11-29）。
-         *
-         * 失败**不影响下载成功**：视频已经落盘了，用户下次在线看时还能拉到 HUD；
-         * 反过来（因为 HUD 拉不到就报下载失败）会把"视频好好的"说成失败，更糟。
-         */
-        runCatching {
-            client.fetchHudTrack(segmentId).getOrNull()?.let { track ->
-                archive.saveHudTrack(deviceId, routeId, segmentId, track)
-            }
-        }.onFailure { Log.w(TAG, "下载 $segmentId 后补 HUD 轨迹失败：${it.message}") }
-        saved
-    }.onFailure { Log.w(TAG, "下载 $segmentId 失败：${it.message}") }
+    }
+
+    private fun saveResponse(
+        response: okhttp3.Response,
+        archive: TripArchiveStore,
+        deviceId: String,
+        routeId: String,
+        segmentId: String,
+        onProgress: (Long) -> Unit,
+    ): File {
+        val body = response.body
+        if (!response.isSuccessful || body == null) {
+            throw TripError.DataMissing("download/$segmentId（HTTP ${response.code}）")
+        }
+        val declared = body.contentLength()
+        if (declared > MAX_SEGMENT_BYTES) throw java.io.IOException("分段过大：${formatBytes(declared)}")
+        // Header sniffing and the copy must share the same buffered stream.
+        return body.byteStream().buffered().use { stream ->
+            val extension = extensionFor(response.header("Content-Type").orEmpty(), stream)
+            archive.saveVideo(
+                deviceId = deviceId,
+                routeId = routeId,
+                segmentId = segmentId,
+                input = stream,
+                extension = extension,
+                onProgress = onProgress,
+            )
+        }
+    }
 
     /**
      * 判扩展名：`Content-Type` 优先，其次看魔数。
@@ -602,14 +637,15 @@ internal object TripDownloader {
 private fun NavChip(label: String, enabled: Boolean, onClick: () -> Unit) {
     Text(
         label,
-        color = if (enabled) Color(0xFF38BDF8) else Color(0x557D93AD),
-        fontSize = 11.sp,
+        color = if (enabled) AppColors.Accent else AppColors.TextTertiary.copy(alpha = 0.55f),
+        fontSize = 12.sp,
         modifier = Modifier
             .background(
-                if (enabled) Color(0x2238BDF8) else Color(0x0FFFFFFF),
-                RoundedCornerShape(8.dp),
+                if (enabled) AppColors.AccentFill else Color(0x0FFFFFFF),
+                AppShapes.Sm,
             )
             .clickable(enabled = enabled, onClick = onClick)
+            .controlSize()
             .padding(horizontal = 9.dp, vertical = 3.dp),
     )
 }

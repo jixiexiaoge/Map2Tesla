@@ -353,6 +353,12 @@ class LocalProjectionServer private constructor(
             val response = try {
                 val json = JSONObject(message.textPayload)
                 if (json.optString("type") == "ping") {
+                    val frameDisplay = json.optInt("frameDisplay", -1)
+                    if (frameDisplay >= 0 && hasActiveStreamClients() &&
+                        frameStore.metrics().frameAgeMillis in 0L until STALE_FRAME_MS
+                    ) {
+                        ProjectionState.confirmFrame(frameDisplay, SystemClock.elapsedRealtime())
+                    }
                     send("""{"type":"pong"}""")
                     return
                 }
@@ -439,7 +445,8 @@ class LocalProjectionServer private constructor(
         private const val TAG = "Amap2TeslaServer"
         private const val SERVER_READ_TIMEOUT_MS = 0
         private const val ICON_SIZE = 96
-        private const val PLAYER_REVISION = "20261221-2"
+        private const val PLAYER_REVISION = "20261230-1"
+        private const val STALE_FRAME_MS = 10_000L
         private const val CLIENT_ACTIVITY_WINDOW_MS = 10_000L
         private val PACKAGE_NAME_PATTERN =
             Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+")

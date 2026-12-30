@@ -139,6 +139,8 @@ class ProjectionService : Service() {
     @Volatile
     private var destroyed = false
     private var finalStatus = "已停止"
+    private var finalFailureStage: String? = null
+    private var startupStage = "DAEMON"
     private var connectionMode = ConnectionMode.LAN
     private var projectionTarget = MapProjectionTarget.AMAP_AUTO
     private var projectionPackageName = MapProjectionTarget.AMAP_AUTO.packageName
@@ -169,6 +171,7 @@ class ProjectionService : Service() {
         detachPrivilegedBinder()
         connectingPrivileged = false
         displaySleeping = false
+        ProjectionState.sleeping = false
         wakingDisplay = false
         displayIdleTracker.markReleased()
         displayWatchdog?.shutdownNow()
@@ -268,6 +271,7 @@ class ProjectionService : Service() {
                     ?.takeIf { it >= MIN_VIEWPORT_HEIGHT }
                     ?: DEFAULT_DISPLAY_HEIGHT
                 if (connectionMode == ConnectionMode.TESLA && !TeslaVirtualIpService.isReady()) {
+                    startupStage = "VPN_SETUP"
                     fail("Tesla 固定访问地址尚未就绪，请重新授权 VPN")
                 } else {
                     bindPrivilegedService()
@@ -317,7 +321,7 @@ class ProjectionService : Service() {
         wifiLock = null
         wakeLock?.let { lock -> runCatching { if (lock.isHeld) lock.release() } }
         wakeLock = null
-        ProjectionState.reset(finalStatus)
+        ProjectionState.reset(finalStatus, finalFailureStage)
         if (connectionMode == ConnectionMode.TESLA) {
             TeslaVirtualIpService.stop(this)
         }
@@ -328,6 +332,7 @@ class ProjectionService : Service() {
         if (destroyed || connectingPrivileged || privileged != null) return
         if (pipelineExecutor.isShutdown) return
         ProjectionState.running = true
+        startupStage = "DAEMON"
         ProjectionState.status = "正在连接内置特权守护进程"
         connectingPrivileged = true
         try {
@@ -401,6 +406,7 @@ class ProjectionService : Service() {
                 if (destroyed) return@execute
                 try {
                     if (connectionMode == ConnectionMode.TESLA) {
+                        startupStage = "HOTSPOT"
                         ProjectionState.status = "正在自动开启手机热点"
                         updateNotification(ProjectionState.status)
                         val hotspotResult = remote.ensureWifiHotspotEnabled()
@@ -409,6 +415,7 @@ class ProjectionService : Service() {
                             error(hotspotResult.removePrefix("ERROR:"))
                         }
                     }
+                    startupStage = "DISPLAY_CHECK"
                     ProjectionState.status = "正在检测虚拟屏能力"
                     val probe = remote.probeCapabilities()
                     Log.i(TAG, "Capability probe: $probe")
@@ -590,6 +597,7 @@ class ProjectionService : Service() {
                     ProjectionState.accessUrl = activeServer.accessUrl(connectionMode)
                     ProjectionState.running = true
                     ProjectionState.status = "投屏已启动，等待车机浏览器"
+                    StartupApp.rememberSuccess(this, projectionPackageName)
                     updateNotification("车机打开 ${ProjectionState.accessUrl}")
                 } catch (error: Throwable) {
                     if (!destroyed) {
@@ -638,6 +646,7 @@ class ProjectionService : Service() {
             quality = JPEG_QUALITY
         )
         try {
+            startupStage = "DISPLAY_CREATE"
             ProjectionState.status = "正在创建 ${width}×${height} ${projectionDisplayName}虚拟屏"
             val newDisplayId = remote.createVirtualDisplay(
                 "MapProjection",
@@ -649,6 +658,7 @@ class ProjectionService : Service() {
             )
             if (newDisplayId < 0) error("系统未能创建虚拟 Display")
 
+            startupStage = "APP_LAUNCH"
             ProjectionState.status = "正在虚拟屏中启动${projectionDisplayName}"
             ProjectionState.densityDpi = DISPLAY_DENSITY_DPI
             applySlotDensity(remote, newDisplayId, projectionPackageName)
@@ -672,9 +682,11 @@ class ProjectionService : Service() {
             ProjectionState.targetFps = DISPLAY_FPS
             runCatching { oldEncoder?.close() }
             displaySleeping = false
+            ProjectionState.sleeping = false
             displayIdleTracker.markActive()
             Log.i(TAG, "Virtual display ready: id=$newDisplayId ${width}x$height")
             startDisplayWatchdog(newDisplayId, remote)
+            startupStage = "SERVER"
         } catch (error: Throwable) {
             newEncoder.close()
             throw error
@@ -762,6 +774,7 @@ class ProjectionService : Service() {
                     return@execute
                 }
                 displaySleeping = true
+                ProjectionState.sleeping = true
                 displayIdleTracker.markReleased()
                 displayWatchdog?.shutdownNow()
                 displayWatchdog = null
@@ -802,6 +815,7 @@ class ProjectionService : Service() {
                     val activeRemote = privileged ?: return@execute
                     Log.i(TAG, "Waking virtual display on browser client activity")
                     ProjectionState.status = "检测到车机连接，正在唤醒虚拟屏"
+                    ProjectionState.sleeping = false
                     renewWakeLock()
                     installDisplay(activeRemote, requestedWidth, requestedHeight)
                     displaySleeping = false
@@ -827,8 +841,9 @@ class ProjectionService : Service() {
     private fun fail(message: String) {
         Log.e(TAG, message)
         finalStatus = "错误：$message"
+        finalFailureStage = startupStage
         ProjectionState.running = false
-        ProjectionState.status = finalStatus
+        ProjectionState.reportFailure(startupStage, finalStatus)
         updateNotification("启动失败：$message")
         stopSelf()
     }
@@ -959,6 +974,7 @@ class ProjectionService : Service() {
 
             projectionPackageName = packageName
             projectionActivityClassName = activityClassName
+            StartupApp.rememberSuccess(this, packageName)
             recordRecentPackage(packageName)
             ProjectionState.currentPackageName = packageName
             ProjectionState.currentActivityClassName = activityClassName
@@ -1255,6 +1271,7 @@ class ProjectionService : Service() {
                 projectionPackageName = pip.pkg
                 projectionActivityClassName = pip.activity
                 projectionDisplayName = resolveDisplayName(pip.pkg)
+                StartupApp.rememberSuccess(this, pip.pkg)
                 ProjectionState.currentPackageName = pip.pkg
                 ProjectionState.currentActivityClassName = pip.activity
                 pipPackageName = main.pkg
@@ -1578,6 +1595,7 @@ class ProjectionService : Service() {
             displayHeight: Int = DEFAULT_DISPLAY_HEIGHT,
         ) {
             ConnectionMode.save(context, mode)
+            ProjectionState.failureStage = null
             MapProjectionTarget.save(context, target)
             context.startForegroundService(
                 Intent(context, ProjectionService::class.java)

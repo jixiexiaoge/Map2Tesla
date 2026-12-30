@@ -96,6 +96,36 @@ function player() {
   };
 }
 
+test('a healthy encoder alone cannot confirm a visible MJPEG frame', async () => {
+  const app = player();
+  await app.poll();
+  const heartbeat = () => vm.runInContext('heartbeat()', app.context);
+  const screen = app.nodes.get('screen');
+  assert.equal(heartbeat().frameDisplay, undefined);
+  screen.naturalWidth = 1280;
+  screen.handlers.load();
+  assert.equal(heartbeat().frameDisplay, 1);
+  app.context.document.hidden = true;
+  assert.equal(heartbeat().frameDisplay, undefined);
+  app.context.document.hidden = false;
+  await app.poll({ displayId: 2 });
+  assert.equal(heartbeat().frameDisplay, undefined);
+  screen.handlers.load();
+  assert.equal(heartbeat().frameDisplay, 2);
+  screen.handlers.error();
+  assert.equal(heartbeat().frameDisplay, undefined);
+});
+
+test('frame diagnostics are opt-in and update with health', async () => {
+  const app = player();
+  await app.poll();
+  const stats = app.nodes.get('streamStats');
+  assert.equal(stats.hidden, true);
+  app.nodes.get('dockFpsVal').handlers.click(click);
+  assert.equal(stats.hidden, false);
+  assert.match(stats.textContent, /20 FPS.*50 ms.*重连 0/);
+});
+
 test('player bootstrap reaches health polling without missing function references', async () => {
   const app = player();
   await vm.runInContext('updateStats()', app.context);

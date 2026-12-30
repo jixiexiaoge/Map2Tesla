@@ -5,10 +5,30 @@ import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.util.concurrent.TimeUnit
+
+internal suspend fun <T> okhttp3.Call.useCancellable(read: (okhttp3.Response) -> T): T =
+    withContext(Dispatchers.IO) {
+        // Cancellation must interrupt both execute() and a blocked response-body read.
+        val watcher = launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+            try {
+                kotlinx.coroutines.awaitCancellation()
+            } finally {
+                this@useCancellable.cancel()
+            }
+        }
+        try {
+            execute().use(read)
+        } finally {
+            watcher.cancel()
+            ensureActive()
+        }
+    }
 
 /**
  * 车端 7000 的 `/api/dashcam/…` 只读客户端（2026-11-27）。
@@ -253,9 +273,10 @@ internal class TripCenterClient(
         )
         var lastError: TripError = TripError.DataMissing("hud/$segmentId")
         for (path in paths) {
+            ensureActive()
             val attempt = runCatching {
                 val request = Request.Builder().url("$baseUrl$path").get().build()
-                hudClient.newCall(request).execute().use { response ->
+                hudClient.newCall(request).useCancellable { response ->
                     when {
                         response.code == 404 -> throw classify404(path)
                         !response.isSuccessful ->

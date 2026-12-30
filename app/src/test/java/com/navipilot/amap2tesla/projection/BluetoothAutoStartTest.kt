@@ -1,10 +1,24 @@
 package com.navipilot.amap2tesla.projection
 
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BluetoothAutoStartTest {
+    @Test
+    fun customAppSurvivesBluetoothStartupAndMissingPinNeverLaunchesAnotherApp() {
+        // Given
+        val slots = listOf("map", "music", "podcast")
+
+        // When / Then
+        assertEquals("music", StartupApp.choose(slots, null, "music", "map"))
+        assertEquals("podcast", StartupApp.choose(slots, "podcast", "music", "map"))
+        assertNull(StartupApp.choose(slots, "removed", "music", "map"))
+        assertNull(StartupApp.choose(emptyList(), null, null, "map"))
+    }
+
     @Test
     fun disconnectInvalidatesPendingStartupAndReconnectInvalidatesDelayedStop() {
         // Given

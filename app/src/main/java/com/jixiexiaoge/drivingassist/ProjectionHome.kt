@@ -28,6 +28,8 @@ import android.widget.ImageView
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
@@ -45,6 +47,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
@@ -61,6 +64,8 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -87,7 +92,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -105,6 +110,14 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.jixiexiaoge.drivingassist.ui.theme.MinimalAccent
+import com.jixiexiaoge.drivingassist.ui.theme.AppShapes
+import com.jixiexiaoge.drivingassist.ui.theme.CardElevation
+import com.jixiexiaoge.drivingassist.ui.theme.Hairline
+import com.jixiexiaoge.drivingassist.ui.theme.ItemGap
+import com.jixiexiaoge.drivingassist.ui.theme.PageInset
+import com.jixiexiaoge.drivingassist.ui.theme.SectionGap
+import com.jixiexiaoge.drivingassist.ui.theme.SystemBlue
+import com.jixiexiaoge.drivingassist.ui.theme.TouchTarget
 import com.jixiexiaoge.drivingassist.ui.theme.MinimalCanvas
 import com.jixiexiaoge.drivingassist.ui.theme.MinimalCard
 import com.jixiexiaoge.drivingassist.ui.theme.MinimalCardBorder
@@ -128,6 +141,7 @@ import com.navipilot.amap2tesla.network.TeslaVirtualIpService
 import com.navipilot.amap2tesla.privileged.AdbWirelessActivator
 import com.navipilot.amap2tesla.privileged.PrivilegedBridge
 import com.navipilot.amap2tesla.projection.ProjectionService
+import com.navipilot.amap2tesla.projection.StartupApp
 import com.navipilot.amap2tesla.projection.SwipeDirection
 import com.navipilot.amap2tesla.server.LocalProjectionServer
 import com.navipilot.amap2tesla.update.GitHubReleaseInfo
@@ -141,6 +155,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
+
+private const val TAB_TINT_MILLIS = 160
+private const val TOUCHPAD_LABEL_FRACTION = 0.56f
 
 private enum class AppPage(val zhLabel: String, val enLabel: String, val icon: String) {
     SETUP("准备", "Setup", "●"),
@@ -288,13 +305,13 @@ fun ProjectionHome() = CompositionLocalProvider(
                 )
             }
         }
+        if (!pilotFullscreen) HorizontalDivider(thickness = Hairline, color = MinimalCardBorder)
         if (!pilotFullscreen) Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(MinimalCard)
-                .border(1.dp, MinimalCardBorder)
+                .background(MinimalCard.copy(alpha = 0.96f))
                 .navigationBarsPadding()
-                .height(54.dp)
+                .heightIn(min = 56.dp)
                 .padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceEvenly,
@@ -306,16 +323,19 @@ fun ProjectionHome() = CompositionLocalProvider(
                     AppPage.PILOT -> true
                 }
                 val selected = currentPage == page
-                val tint = when {
-                    selected -> MinimalAccent
-                    enabled -> MinimalSecondaryInk
-                    else -> MinimalSecondaryInk.copy(alpha = 0.45f)
-                }
+                val tint by animateColorAsState(
+                    targetValue = when {
+                        selected -> MinimalAccent
+                        enabled -> MinimalSecondaryInk
+                        else -> MinimalSecondaryInk.copy(alpha = 0.6f)
+                    },
+                    animationSpec = tween(TAB_TINT_MILLIS),
+                    label = "Tab tint",
+                )
                 Column(
                     modifier = Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(if (selected) MinimalAccent.copy(alpha = 0.10f) else Color.Transparent)
                         .clickable {
                             if (!enabled) {
                                 Toast.makeText(
@@ -330,15 +350,20 @@ fun ProjectionHome() = CompositionLocalProvider(
                             }
                             currentPage = page
                         }
-                        .padding(vertical = 5.dp),
+                        .heightIn(min = 56.dp)
+                        .padding(vertical = 4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
-                    Text(
-                        text = page.icon,
-                        color = tint,
-                        fontWeight = FontWeight.Bold,
-                        style = MaterialTheme.typography.labelLarge,
+                    Icon(
+                        painter = painterResource(when (page) {
+                            AppPage.SETUP -> R.drawable.ic_tab_setup
+                            AppPage.PROJECTION -> R.drawable.ic_tab_cast
+                            AppPage.PILOT -> R.drawable.ic_tab_pilot
+                        }),
+                        contentDescription = null,
+                        tint = if (selected) SystemBlue else tint,
+                        modifier = Modifier.size(24.dp),
                     )
                     Text(
                         text = tr(page.zhLabel, page.enLabel),
@@ -508,8 +533,9 @@ private fun SetupPage(
         }
         Button(
             enabled = setupReady,
+            shape = AppShapes.Sm,
             onClick = onContinue,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
         ) {
             Text(tr("一键投屏", "Start Casting"))
         }
@@ -659,6 +685,7 @@ private fun AdbActivationCard(
                     )
                     Button(
                         enabled = pairingCode.length == 6 && !busy,
+                        shape = AppShapes.Sm,
                         onClick = { onSubmitPairingCode(pairingCode) },
                     ) {
                         Text("配对")
@@ -671,12 +698,13 @@ private fun AdbActivationCard(
             ) {
                 Button(
                     modifier = Modifier.weight(1f),
+                    shape = AppShapes.Sm,
                     enabled = !busy,
                     onClick = onActivate,
                 ) {
                     Text(if (busy) "正在激活…" else "一键激活服务")
                 }
-                OutlinedButton(onClick = onOpenWirelessDebugging) {
+                OutlinedButton(onClick = onOpenWirelessDebugging, shape = AppShapes.Sm) {
                     Text("无线调试")
                 }
             }
@@ -760,10 +788,15 @@ internal fun ProjectionPage(
     var startJob by remember { mutableStateOf<Job?>(null) }
     val launchableApps = LocalLaunchableApps.current.orEmpty()
     val projectionApps = rememberProjectionApps(context, launchableApps)
-    var selectedApp by remember { mutableStateOf(projectionApps.firstOrNull { it.installed } ?: projectionApps.first()) }
+    var selectedApp by remember {
+        val preferred = StartupApp.resolve(context, bluetooth = false)
+        mutableStateOf(projectionApps.firstOrNull { it.installed && it.packageName == preferred }
+            ?: projectionApps.firstOrNull { it.installed } ?: projectionApps.first())
+    }
     var mode by remember { mutableStateOf(ConnectionMode.load(context)) }
     var pendingSwitchApp by remember { mutableStateOf<ProjectionAppChoice?>(null) }
     var editingCustomSlot by remember { mutableStateOf<Int?>(null) }
+    var startAfterPicking by remember { mutableStateOf(false) }
     val running = ProjectionState.running.also { refreshTick }
     LaunchedEffect(projectionApps) {
         if (projectionApps.none { it.packageName == selectedApp.packageName && it.installed }) {
@@ -772,7 +805,7 @@ internal fun ProjectionPage(
             selectedApp = projectionApps.first { it.packageName == selectedApp.packageName }
         }
     }
-    LaunchedEffect(ProjectionState.currentPackageName) {
+    LaunchedEffect(ProjectionState.currentPackageName, projectionApps) {
         projectionApps.firstOrNull { it.packageName == ProjectionState.currentPackageName }?.let {
             selectedApp = it
         }
@@ -793,10 +826,12 @@ internal fun ProjectionPage(
                 awaitProjectionNetwork(context, mode)
                 startProjection(context, mode, app)
             } catch (error: kotlinx.coroutines.TimeoutCancellationException) {
+                ProjectionState.reportFailure("STOP_TIMEOUT", "停止原投屏超时，请重试")
                 Toast.makeText(context, "停止原投屏超时，请重试", Toast.LENGTH_LONG).show()
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
+                ProjectionState.reportFailure("VPN_SETUP", "投屏启动失败：${error.rootMessage()}")
                 Toast.makeText(context, "投屏启动失败：${error.rootMessage()}", Toast.LENGTH_LONG).show()
             } finally {
                 preparing = false
@@ -808,17 +843,19 @@ internal fun ProjectionPage(
     }
     val vpnPermission = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode != Activity.RESULT_OK) {
+            ProjectionState.reportFailure("VPN_PERMISSION", "Tesla 网络授权未完成")
             Toast.makeText(context, "Tesla 网络授权未完成", Toast.LENGTH_SHORT).show()
         } else {
             startSelectedProjection()
         }
     }
-    LaunchedEffect(autoStartRequested) {
-        if (!autoStartRequested) return@LaunchedEffect
-        onAutoStartConsumed()
+    fun requestStart() {
         when {
-            !selectedApp.installed ->
-                Toast.makeText(context, "请先在六个自定义位置中选择要投屏的 App", Toast.LENGTH_SHORT).show()
+            running || preparing -> return
+            !selectedApp.installed -> {
+                startAfterPicking = true
+                editingCustomSlot = projectionApps.firstOrNull { it.badge == "+" }?.customSlotIndex ?: 0
+            }
             !daemonReady ->
                 Toast.makeText(context, "内置虚拟屏服务未就绪，请返回准备页一键激活", Toast.LENGTH_SHORT).show()
             mode == ConnectionMode.TESLA && !TeslaVirtualIpService.isReady() ->
@@ -826,18 +863,19 @@ internal fun ProjectionPage(
             else -> startSelectedProjection()
         }
     }
+    LaunchedEffect(autoStartRequested) {
+        if (!autoStartRequested) return@LaunchedEffect
+        onAutoStartConsumed()
+        requestStart()
+    }
 
     PageLayout(
         title = tr("投屏", "Cast"),
     ) {
-        HeroCard(
-            eyebrow = if (running) "LIVE" else "PROJECTION",
-            title = if (running) {
-                tr("${selectedApp.displayName} 投屏运行中", "Casting ${selectedApp.displayName}")
-            } else {
-                tr("选择喜欢的 App，自由投屏", "Pick an app to cast")
-            },
-        )
+        ProjectionSummary(mode, selectedApp, preparing, refreshTick, ::requestStart) {
+            startJob?.cancel()
+            ProjectionService.stop(context)
+        }
         if (running) {
             VirtualTouchpadCard(
                 ready = ProjectionState.displayId != null,
@@ -890,34 +928,17 @@ internal fun ProjectionPage(
                         ConnectionMode.save(context, it)
                     },
                 )
-                AccessUrlCard(mode = mode, running = running)
-                Text(
-                    "${tr("状态", "Status")} · ${ProjectionState.status}",
-                    color = MinimalSecondaryInk,
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (!running && !preparing) {
                     Button(
-                        modifier = Modifier.weight(1f),
-                        enabled = selectedApp.installed && !running && !preparing,
-                        onClick = {
-                            when {
-                                !daemonReady ->
-                                    Toast.makeText(
-                                        context,
-                                        AppLocale.pick(AppLocale.isEnglish(context), "请先在“准备”页面激活内置虚拟屏服务", "Please activate the virtual display daemon on Setup first"),
-                                        Toast.LENGTH_SHORT,
-                                    ).show()
-                                mode == ConnectionMode.TESLA && !TeslaVirtualIpService.isReady() ->
-                                    VpnService.prepare(context)?.let(vpnPermission::launch) ?: startSelectedProjection()
-                                else -> startSelectedProjection()
-                            }
-                        },
-                    ) { Text(tr("免费开始投屏", "Start Casting")) }
-                    OutlinedButton(enabled = running || preparing, onClick = {
-                        startJob?.cancel()
-                        ProjectionService.stop(context)
-                    }) { Text(tr("停止", "Stop")) }
+                        shape = AppShapes.Sm,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        onClick = ::requestStart,
+                    ) {
+                        Text(
+                            if (selectedApp.installed) tr("免费开始投屏", "Start Casting")
+                            else tr("选择应用并投屏", "Pick an app to cast"),
+                        )
+                    }
                 }
             }
         }
@@ -926,9 +947,11 @@ internal fun ProjectionPage(
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(tr("高德快捷导航", "Amap Shortcuts"), color = MinimalInk, fontWeight = FontWeight.Bold)
                     Row {
-                        Button(onClick = { sendAmapShortcut(context, 0) }) { Text(tr("回家", "Home")) }
-                        Spacer(Modifier.width(12.dp))
-                        Button(onClick = { sendAmapShortcut(context, 1) }) { Text(tr("公司", "Work")) }
+                        Button(onClick = { sendAmapShortcut(context, 0) }, modifier = Modifier.weight(1f),
+                            shape = AppShapes.Sm) { Text(tr("回家", "Home")) }
+                        Spacer(Modifier.width(ItemGap))
+                        Button(onClick = { sendAmapShortcut(context, 1) }, modifier = Modifier.weight(1f),
+                            shape = AppShapes.Sm) { Text(tr("公司", "Work")) }
                     }
                 }
             }
@@ -979,7 +1002,10 @@ internal fun ProjectionPage(
     }
 
     LaunchedEffect(running, preparing) {
-        if (running || preparing) editingCustomSlot = null
+        if (running || preparing) {
+            editingCustomSlot = null
+            startAfterPicking = false
+        }
     }
     editingCustomSlot?.let { slotIndex ->
         AppPickerDialog(
@@ -990,12 +1016,17 @@ internal fun ProjectionPage(
                 saveCustomProjectionApp(context, slotIndex, app)
                 selectedApp = app.copy(customSlotIndex = slotIndex)
                 editingCustomSlot = null
+                if (startAfterPicking) {
+                    startAfterPicking = false
+                    requestStart()
+                }
             },
             onClear = {
                 clearCustomProjectionApp(context, slotIndex)
+                startAfterPicking = false
                 editingCustomSlot = null
             },
-            onDismiss = { editingCustomSlot = null },
+            onDismiss = { editingCustomSlot = null; startAfterPicking = false },
         )
     }
 }
@@ -1220,11 +1251,11 @@ private fun AppGrid(
     onEdit: (Int) -> Unit,
     onSelect: (ProjectionAppChoice) -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(ItemGap)) {
         apps.chunked(3).forEach { rowApps ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(ItemGap),
             ) {
                 rowApps.forEach { app ->
                     val selected = app.installed && app.packageName == selectedApp.packageName
@@ -1232,12 +1263,12 @@ private fun AppGrid(
                         modifier = Modifier
                             .weight(1f)
                             .border(
-                                width = if (selected) 1.5.dp else 1.dp,
-                                color = if (selected) MinimalAccent else MinimalCardBorder,
-                                shape = RoundedCornerShape(14.dp),
+                                width = if (selected) 1.5.dp else Hairline,
+                                color = if (selected) SystemBlue else MinimalCardBorder,
+                                shape = AppShapes.Md,
                             )
                             .clickable { onSelect(app) },
-                        shape = RoundedCornerShape(14.dp),
+                        shape = AppShapes.Md,
                         colors = CardDefaults.cardColors(
                             containerColor = when {
                                 selected -> MinimalAccent.copy(alpha = 0.08f)
@@ -1250,7 +1281,7 @@ private fun AppGrid(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 104.dp)
-                                .padding(horizontal = 6.dp, vertical = 8.dp),
+                                .padding(horizontal = 4.dp, vertical = ItemGap),
                             verticalArrangement = Arrangement.Center,
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
@@ -1312,11 +1343,11 @@ private fun ProjectionAppIcon(app: ProjectionAppChoice) {
         Box(
             modifier = Modifier
                 .size(44.dp)
-                .clip(RoundedCornerShape(13.dp))
-                .background(Color(0xFF1F2937)),
+                .clip(AppShapes.Sm)
+                .background(MinimalCard),
             contentAlignment = Alignment.Center,
         ) {
-            Text("+", color = Color(0xFF94A3B8), style = MaterialTheme.typography.titleLarge)
+            Text("+", color = MinimalAccent, style = MaterialTheme.typography.headlineMedium)
         }
     } else {
         AndroidView(
@@ -1386,17 +1417,16 @@ private fun AppPickerDialog(
 
 @Composable
 private fun SlotDpiSelector(selectedDpi: Int, onSelect: (Int) -> Unit) {
+    Text(
+        tr("画面缩放 DPI", "Display DPI"),
+        style = MaterialTheme.typography.labelMedium,
+        color = MinimalSecondaryInk,
+    )
     Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier.fillMaxWidth().clip(AppShapes.Sm).background(MinimalContainer).padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            tr("画面缩放 DPI", "Display DPI"),
-            style = MaterialTheme.typography.labelMedium,
-            color = MinimalSecondaryInk,
-            modifier = Modifier.weight(1f),
-        )
         listOf(
             180 to tr("小字180", "180"),
             DEFAULT_SLOT_DPI to tr("标准240", "240"),
@@ -1404,16 +1434,20 @@ private fun SlotDpiSelector(selectedDpi: Int, onSelect: (Int) -> Unit) {
         ).forEach { (dpi, label) ->
             val active = selectedDpi == dpi
             Box(
+                contentAlignment = Alignment.Center,
                 modifier = Modifier
+                    .weight(1f)
                     .clip(RoundedCornerShape(8.dp))
-                    .background(if (active) MinimalAccent else MinimalContainer)
+                    .background(if (active) MinimalCard else Color.Transparent)
                     .clickable { onSelect(dpi) }
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                    .heightIn(min = TouchTarget)
+                    .padding(4.dp),
             ) {
                 Text(
                     text = label,
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (active) Color.White else MinimalInk,
+                    color = if (active) MinimalAccent else MinimalInk,
+                    textAlign = TextAlign.Center,
                     fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                 )
             }
@@ -1428,7 +1462,7 @@ private fun LaunchableAppList(
     onSelect: (String) -> Unit,
 ) {
     if (apps.isEmpty()) {
-        Text(tr("没有找到可选择的应用。", "No launchable apps found."), color = Color(0xFF64748B))
+        Text(tr("没有找到可选择的应用。", "No launchable apps found."), color = MinimalSecondaryInk)
         return
     }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1439,7 +1473,7 @@ private fun LaunchableAppList(
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
                     .clickable { onSelect(app.packageName) }
-                    .background(if (active) MinimalAccent.copy(alpha = 0.18f) else Color(0x0F0EA5E9))
+                    .background(if (active) SystemBlue.copy(alpha = 0.08f) else MinimalCard)
                     .padding(12.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1448,14 +1482,14 @@ private fun LaunchableAppList(
                     modifier = Modifier
                         .size(36.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(Color(0xFF0EA5E9)),
+                        .background(if (active) MinimalAccent else MinimalContainer),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(if (active) "✓" else app.badge, color = Color.White, fontWeight = FontWeight.Black)
+                    Text(if (active) "✓" else app.badge, color = if (active) Color.White else MinimalInk)
                 }
                 Column {
                     Text(app.displayName, fontWeight = FontWeight.Bold)
-                    Text(app.packageName, style = MaterialTheme.typography.bodySmall, color = Color(0xFF64748B))
+                    Text(app.packageName, style = MaterialTheme.typography.bodySmall, color = MinimalSecondaryInk)
                 }
             }
         }
@@ -1490,7 +1524,8 @@ private fun ConnectionModeSelector(
                         shape = RoundedCornerShape(11.dp),
                     )
                     .clickable(enabled = enabled) { onSelect(mode) }
-                    .padding(vertical = 10.dp),
+                    .heightIn(min = TouchTarget)
+                    .padding(ItemGap),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -1519,6 +1554,7 @@ private fun ConnectionModeSelector(
 private fun BluetoothAutoStartCard() {
     val context = LocalContext.current
     var config by remember { mutableStateOf(BluetoothAutoStartPrefs.load(context)) }
+    var pinned by remember { mutableStateOf(StartupApp.pinned(context)) }
     var showPicker by remember { mutableStateOf(false) }
     var bondedDevices by remember { mutableStateOf<List<PairedBluetoothDevice>>(emptyList()) }
 
@@ -1580,6 +1616,23 @@ private fun BluetoothAutoStartCard() {
                     },
                 )
             }
+            if (config.enabled) {
+                val automatic = tr("上次成功投屏", "Last successful cast")
+                val available = rememberProjectionApps(context, LocalLaunchableApps.current.orEmpty())
+                    .filter { it.installed }
+                fun select(pkg: String?) {
+                    StartupApp.pin(context, pkg)
+                    pinned = pkg
+                }
+                SelectionRow(
+                    label = tr("上车默认应用", "Startup app"),
+                    current = if (pinned == null) automatic
+                        else available.find { it.packageName == pinned }?.displayName
+                            ?: tr("应用不可用，请重选", "Unavailable — reselect"),
+                    options = listOf(automatic to { select(null) }) +
+                        available.map { app -> app.displayName to { select(app.packageName) } },
+                )
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -1609,7 +1662,7 @@ private fun BluetoothAutoStartCard() {
                             )
                         },
                     ) {
-                        Text(tr("清除", "Clear"), color = Color(0xFF94A3B8))
+                        Text(tr("清除", "Clear"), color = MinimalError)
                     }
                 }
             }
@@ -1926,35 +1979,36 @@ private fun VirtualTouchpadCard(
             ) {
                 Text(
                     "↑ 上滑",
-                    color = Color(0x887DD3FC),
+                    color = MinimalSecondaryInk,
                     style = MaterialTheme.typography.labelMedium,
                     modifier = Modifier.align(Alignment.TopCenter),
                 )
                 Text(
                     "↓ 下滑",
-                    color = Color(0x887DD3FC),
+                    color = MinimalSecondaryInk,
                     style = MaterialTheme.typography.labelMedium,
                     modifier = Modifier.align(Alignment.BottomCenter),
                 )
                 Text(
                     "← 左滑",
-                    color = Color(0x887DD3FC),
+                    color = MinimalSecondaryInk,
                     style = MaterialTheme.typography.labelMedium,
                     modifier = Modifier.align(Alignment.CenterStart),
                 )
                 Text(
                     "右滑 →",
-                    color = Color(0x887DD3FC),
+                    color = MinimalSecondaryInk,
                     style = MaterialTheme.typography.labelMedium,
                     modifier = Modifier.align(Alignment.CenterEnd),
                 )
                 Column(
-                    modifier = Modifier.align(Alignment.Center),
+                    modifier = Modifier.align(Alignment.Center).fillMaxWidth(TOUCHPAD_LABEL_FRACTION),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Text(
                         text = feedbackLabel ?: if (pipReady && targetPip) "在此区域滑动遥控悬浮窗" else "在此区域滑动遥控车机",
+                        textAlign = TextAlign.Center,
                         color = if (feedbackLabel != null) MinimalAccent else MinimalInk,
                         style = if (feedbackLabel != null) {
                             MaterialTheme.typography.headlineSmall
@@ -1966,6 +2020,7 @@ private fun VirtualTouchpadCard(
                     if (feedbackLabel == null) {
                         Text(
                             text = "单指上下左右轻划即可发送指令",
+                            textAlign = TextAlign.Center,
                             color = MinimalSecondaryInk,
                             style = MaterialTheme.typography.bodySmall,
                         )
@@ -1992,7 +2047,9 @@ private fun TouchpadTargetChip(
                 shape = RoundedCornerShape(999.dp),
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 4.dp),
+            .sizeIn(minWidth = TouchTarget, minHeight = TouchTarget)
+            .padding(horizontal = 12.dp, vertical = ItemGap),
+        contentAlignment = Alignment.Center,
     ) {
         Text(
             text = label,
@@ -2001,6 +2058,60 @@ private fun TouchpadTargetChip(
             fontWeight = FontWeight.SemiBold,
         )
     }
+}
+
+@Composable
+private fun ProjectionSummary(
+    mode: ConnectionMode,
+    app: ProjectionAppChoice,
+    preparing: Boolean,
+    refreshTick: Int,
+    retry: () -> Unit,
+    stop: () -> Unit,
+) {
+    val context = LocalContext.current
+    val phase = remember(refreshTick, preparing, ProjectionState.running) {
+        if (preparing) ProjectionState.Phase.STARTING
+        else ProjectionState.phase(android.os.SystemClock.elapsedRealtime())
+    }
+    val running = ProjectionState.running
+    val status = ProjectionState.status
+    val failed = phase == ProjectionState.Phase.IDLE && ProjectionState.failureStage != null
+    GlassCard {
+        Text(phaseTitle(phase, app.displayName), color = MinimalInk, style = MaterialTheme.typography.titleLarge)
+        if (running) AccessUrlCard(mode, true)
+        if (failed || running && status != "投屏已启动，等待车机浏览器") {
+            Text(status, color = MinimalSecondaryInk, style = MaterialTheme.typography.bodySmall)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (running || preparing) {
+                OutlinedButton(onClick = stop, shape = AppShapes.Sm) { Text(tr("停止", "Stop"), color = MinimalError) }
+            } else if (failed) {
+                Button(onClick = retry, shape = AppShapes.Sm) { Text(tr("重试", "Retry")) }
+            }
+            if (failed || running) {
+                val copied = tr("已复制，不含地址和日志", "Copied without addresses or logs")
+                TextButton(onClick = {
+                    val summary = "Map2Tesla ${BuildConfig.VERSION_NAME} · ${Build.MANUFACTURER} ${Build.MODEL}" +
+                        "\nAndroid ${Build.VERSION.RELEASE} · $mode · ${ProjectionState.failureStage ?: phase.name}" +
+                        "\nApp: ${ProjectionState.currentPackageName ?: app.packageName}"
+                    context.getSystemService(ClipboardManager::class.java)
+                        ?.setPrimaryClip(ClipData.newPlainText("Map2Tesla", summary))
+                    Toast.makeText(context, copied, Toast.LENGTH_SHORT).show()
+                }) { Text(tr("复制脱敏诊断", "Copy diagnostics")) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun phaseTitle(phase: ProjectionState.Phase, name: String) = when (phase) {
+    ProjectionState.Phase.STARTING -> tr("正在准备投屏", "Starting")
+    ProjectionState.Phase.WAITING -> tr("等待浏览器画面", "Waiting for video")
+    ProjectionState.Phase.LIVE -> tr("$name · 已出画", "$name · Live")
+    ProjectionState.Phase.SLEEPING -> tr("待机中，打开车机浏览器唤醒", "Sleeping · open browser to wake")
+    ProjectionState.Phase.RECOVERING -> tr("正在恢复虚拟屏", "Restoring display")
+    ProjectionState.Phase.IDLE -> tr("选择应用，开始投屏", "Pick an app to cast")
 }
 
 @Composable
@@ -2086,7 +2197,8 @@ private fun LanguageSettingCard() {
                                 shape = RoundedCornerShape(11.dp),
                             )
                             .clickable { AppLocale.setPreference(context, pref) }
-                            .padding(vertical = 9.dp),
+                            .heightIn(min = TouchTarget)
+                            .padding(vertical = ItemGap),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
@@ -2211,7 +2323,8 @@ private fun SponsorLinkRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
             .clickable(onClick = onClick)
-            .padding(vertical = 4.dp, horizontal = 4.dp),
+            .heightIn(min = TouchTarget)
+            .padding(ItemGap),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Text(label, color = MinimalSecondaryInk, style = MaterialTheme.typography.labelSmall)
@@ -2233,28 +2346,21 @@ private fun PageLayout(title: String, content: @Composable () -> Unit) {
                 .fillMaxWidth()
                 .statusBarsPadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(9.dp),
+                .padding(PageInset),
+            verticalArrangement = Arrangement.spacedBy(SectionGap),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(MinimalAccent),
-                )
+                Text(title, color = MinimalInk, style = MaterialTheme.typography.displayMedium,
+                    modifier = Modifier.weight(1f))
                 Text(
                     tr("特投屏 ${BuildConfig.VERSION_NAME}", "Map2Tesla ${BuildConfig.VERSION_NAME}"),
-                    color = MinimalInk,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
+                    color = MinimalSecondaryInk,
+                    style = MaterialTheme.typography.labelMedium,
                 )
-                Spacer(Modifier.weight(1f))
-                Text(title, color = MinimalSecondaryInk, style = MaterialTheme.typography.labelLarge)
             }
             content()
         }
@@ -2264,45 +2370,29 @@ private fun PageLayout(title: String, content: @Composable () -> Unit) {
 @Composable
 private fun HeroCard(eyebrow: String, title: String, body: String? = null) {
     val isLive = eyebrow == "LIVE" || eyebrow == "READY"
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(
-                Brush.horizontalGradient(
-                    if (isLive) listOf(Color(0xFFFFFFFF), Color(0xFFF2F8F7))
-                    else listOf(Color(0xFFFFFFFF), Color(0xFFF3F6FC)),
-                ),
-            )
-            .border(1.dp, MinimalCardBorder, RoundedCornerShape(14.dp))
-            .padding(horizontal = 14.dp, vertical = 11.dp),
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(
-                eyebrow,
-                color = if (isLive) MinimalSuccess else MinimalAccent,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold,
-            )
-            Text(title, color = MinimalInk, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            body?.let { Text(it, color = MinimalSecondaryInk, style = MaterialTheme.typography.bodySmall) }
-        }
+    GlassCard {
+        Text(
+            eyebrow,
+            color = if (isLive) MinimalSuccess else MinimalAccent,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+        )
+        Text(title, color = MinimalInk, style = MaterialTheme.typography.headlineMedium)
+        body?.let { Text(it, color = MinimalSecondaryInk, style = MaterialTheme.typography.bodySmall) }
     }
 }
 
 @Composable
 private fun GlassCard(content: @Composable ColumnScope.() -> Unit) {
     Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .border(1.dp, MinimalCardBorder, RoundedCornerShape(14.dp)),
-        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier.fillMaxWidth(),
+        shape = AppShapes.Lg,
         colors = CardDefaults.cardColors(containerColor = MinimalCard),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = CardElevation),
     ) {
         Column(
-            Modifier.padding(horizontal = 13.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(7.dp),
+            Modifier.fillMaxWidth().padding(PageInset),
+            verticalArrangement = Arrangement.spacedBy(ItemGap),
             content = content,
         )
     }
@@ -2325,8 +2415,10 @@ private fun StatusDot(ready: Boolean) {
 private fun SelectionRow(label: String, current: String, options: List<Pair<String, () -> Unit>>) {
     var expanded by remember { mutableStateOf(false) }
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        Text(label, color = MinimalInk)
-        TextButton(onClick = { expanded = true }) { Text(current) }
+        Text(label, color = MinimalInk, modifier = Modifier.weight(1f))
+        TextButton(onClick = { expanded = true }, modifier = Modifier.weight(1f, fill = false)) {
+            Text(current, textAlign = TextAlign.End)
+        }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             options.forEach { (optionLabel, select) ->
                 DropdownMenuItem(text = { Text(optionLabel) }, onClick = { select(); expanded = false })
@@ -2350,7 +2442,7 @@ private fun startProjection(
             targetActivityClassName = app.activityClassName,
         )
     }.onFailure { error ->
-        ProjectionState.reset("启动失败：${error.rootMessage()}")
+        ProjectionState.reset("启动失败：${error.rootMessage()}", "SERVICE_START")
         Toast.makeText(context, "投屏启动失败：${error.rootMessage()}", Toast.LENGTH_LONG).show()
     }
 }
@@ -2510,7 +2602,7 @@ private fun Throwable.rootMessage(): String {
     return current.message ?: current.javaClass.simpleName
 }
 
-private const val CUSTOM_PROJECTION_APP_SLOTS = 6
+private const val CUSTOM_PROJECTION_APP_SLOTS = StartupApp.SLOT_COUNT
 private const val DEFAULT_SLOT_DPI = 240
 private const val MIN_SLOT_DPI = 120
 private const val MAX_SLOT_DPI = 480

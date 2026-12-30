@@ -15,7 +15,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
@@ -32,7 +34,11 @@ import androidx.compose.ui.unit.sp
 import com.jixiexiaoge.drivingassist.ui.theme.AppColors
 import com.jixiexiaoge.drivingassist.ui.theme.AppShapes
 import com.jixiexiaoge.drivingassist.ui.theme.AppType
+import com.jixiexiaoge.drivingassist.ui.theme.TouchTarget
 import com.jixiexiaoge.drivingassist.ui.utils.localized
+
+internal fun Modifier.controlSize() =
+    sizeIn(minWidth = TouchTarget, minHeight = TouchTarget).wrapContentSize()
 
 /**
  * 内嵌页共用的一套基础组件（2026-11-29）。
@@ -90,6 +96,7 @@ internal fun AppPanelHeader(
                     modifier = Modifier
                         .clip(AppShapes.Sm)
                         .clickable(role = Role.Button, onClick = onBack)
+                        .controlSize()
                         .padding(horizontal = 4.dp, vertical = 6.dp),
                 )
             }
@@ -155,6 +162,7 @@ internal fun AppTabRow(
                     .clip(AppShapes.Pill)
                     .background(if (selected) AppColors.AccentFill else AppColors.ChipIdle)
                     .clickable(role = Role.Tab) { onSelect(index) }
+                    .controlSize()
                     .padding(horizontal = 14.dp, vertical = 7.dp),
             )
         }
@@ -191,6 +199,7 @@ internal fun AppChip(
             .clip(AppShapes.Sm)
             .background(if (active) accent.copy(alpha = 0.18f) else AppColors.ChipIdle)
             .then(if (enabled) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+            .controlSize()
             .padding(horizontal = 8.dp, vertical = 4.dp),
     )
 }

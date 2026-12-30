@@ -12,11 +12,14 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -46,10 +49,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jixiexiaoge.drivingassist.AppLocale
@@ -64,6 +68,13 @@ import com.jixiexiaoge.drivingassist.tripcenter.TripCenterPage
 import com.jixiexiaoge.drivingassist.ui.components.DeviceBadgeInfo
 import com.jixiexiaoge.drivingassist.ui.components.DriveViewCard
 import com.jixiexiaoge.drivingassist.ui.theme.MinimalAccent
+import com.jixiexiaoge.drivingassist.ui.theme.AppColors
+import com.jixiexiaoge.drivingassist.ui.theme.AppShapes
+import com.jixiexiaoge.drivingassist.ui.theme.CardElevation
+import com.jixiexiaoge.drivingassist.ui.theme.Hairline
+import com.jixiexiaoge.drivingassist.ui.theme.ItemGap
+import com.jixiexiaoge.drivingassist.ui.theme.PageInset
+import com.jixiexiaoge.drivingassist.ui.theme.TouchTarget
 import com.jixiexiaoge.drivingassist.ui.theme.MinimalCanvas
 import com.jixiexiaoge.drivingassist.ui.theme.MinimalCard
 import com.jixiexiaoge.drivingassist.ui.theme.MinimalCardBorder
@@ -127,7 +138,8 @@ internal fun PilotPage(
         }
     }
 
-    val dataReady = state.activeMapSource != null && state.lastNavDataAgeMs != null
+    val ageSeconds = state.lastNavDataAgeMs?.div(1_000L)
+    val dataReady = state.activeMapSource != null && ageSeconds != null
     val modeTitle = when (state.activeMapSource) {
         RunMode.AMAP -> tr("高德模式", "Amap Mode")
         RunMode.TENCENT -> tr("腾讯模式", "Tencent Mode")
@@ -161,7 +173,7 @@ internal fun PilotPage(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Color(0xFF0A101E))
+                .background(AppColors.Bg)
                 .statusBarsPadding(),
         ) {
             DriveViewCard(
@@ -184,8 +196,8 @@ internal fun PilotPage(
             modifier = Modifier
                 .widthIn(max = 760.dp)
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(PageInset),
+            verticalArrangement = Arrangement.spacedBy(ItemGap),
         ) {
             // 地图模式标题与数据获取状态标识
             Row(
@@ -196,21 +208,22 @@ internal fun PilotPage(
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier
+                    modifier = Modifier.weight(1f)
                         .clip(RoundedCornerShape(8.dp))
                         .clickable { PilotCoordinator.cycleMapPreference() }
-                        .padding(vertical = 2.dp),
+                        .heightIn(min = TouchTarget),
                 ) {
                     Text(
                         text = modeTitle,
+                        modifier = Modifier.weight(1f, fill = false),
                         color = MinimalInk,
-                        style = MaterialTheme.typography.titleLarge,
+                        style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
                         text = prefChipLabel,
                         color = MinimalAccent,
-                        fontSize = 11.sp,
+                        style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
@@ -236,13 +249,21 @@ internal fun PilotPage(
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        text = if (dataReady) tr("地图数据新鲜", "Map fresh") else tr("暂无地图数据", "No map data"),
+                        text = if (dataReady) tr("地图 $ageSeconds 秒前", "Map ${ageSeconds}s ago")
+                            else tr("暂无地图数据", "No map data"),
                         color = if (dataReady) MinimalSuccess else MinimalSecondaryInk,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
             }
+
+            Text(
+                text = if (state.ws7000Connected) tr("OpenPilot · 遥测在线", "OpenPilot · Telemetry online")
+                    else tr("OpenPilot · 遥测离线", "OpenPilot · Telemetry offline"),
+                color = if (state.ws7000Connected) MinimalSuccess else MinimalSecondaryInk,
+                fontSize = 12.sp,
+            )
 
             // 定位权限温和提示（无权限时仅影响 GPS 兜底）
             if (!state.locationPermissionGranted) {
@@ -251,8 +272,8 @@ internal fun PilotPage(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
                         .background(MinimalCard)
-                        .border(1.dp, MinimalWarning.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                        .border(Hairline, MinimalCardBorder, AppShapes.Sm)
+                        .padding(horizontal = 12.dp, vertical = ItemGap),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
@@ -394,11 +415,11 @@ private fun PilotControlGrid(
 ) {
     fun tr(zh: String, en: String) = if (isEn) en else zh
 
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(ItemGap)) {
         // Row 1: 自动超车 | 智能调速 | ATC 档位
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+            horizontalArrangement = Arrangement.spacedBy(ItemGap),
         ) {
             GridCell(
                 title = tr("自动超车", "Overtake"),
@@ -432,8 +453,8 @@ private fun PilotControlGrid(
 
         // Row 2: 向左变道 | 向右变道 | 语音播报
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+            horizontalArrangement = Arrangement.spacedBy(ItemGap),
         ) {
             GridCell(
                 title = tr("← 向左变道", "← Lane Left"),
@@ -463,8 +484,8 @@ private fun PilotControlGrid(
 
         // Row 3: 一键回家 | 一键去公司 | 行车记录
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+            horizontalArrangement = Arrangement.spacedBy(ItemGap),
         ) {
             GridCell(
                 title = tr("一键回家", "Go Home"),
@@ -509,20 +530,21 @@ private fun GridCell(
 ) {
     val bg = when {
         !enabled -> MinimalContainer
-        active -> MinimalAccent.copy(alpha = 0.10f)
+        active -> MaterialTheme.colorScheme.primaryContainer
         else -> MinimalCard
     }
     val borderColor = when {
         !enabled -> MinimalCardBorder
-        active -> MinimalAccent
+        active -> MinimalAccent.copy(alpha = 0.35f)
         else -> MinimalCardBorder
     }
     Column(
         modifier = modifier
-            .height(74.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .fillMaxHeight()
+            .heightIn(min = 80.dp)
+            .shadow(CardElevation, AppShapes.Md)
             .background(bg)
-            .border(1.dp, borderColor, RoundedCornerShape(14.dp))
+            .border(Hairline, borderColor, AppShapes.Md)
             .then(
                 if (enabled) {
                     Modifier.combinedClickable(
@@ -533,29 +555,27 @@ private fun GridCell(
                     Modifier
                 }
             )
-            .padding(horizontal = 8.dp, vertical = 10.dp),
+            .padding(horizontal = ItemGap, vertical = 12.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
             text = title,
-            color = if (enabled) MinimalInk else MinimalSecondaryInk.copy(alpha = 0.7f),
-            fontSize = 13.sp,
+            color = if (enabled) MinimalInk else MinimalSecondaryInk,
+            style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(4.dp))
         Text(
             text = subtitle,
             color = when {
-                !enabled -> MinimalSecondaryInk.copy(alpha = 0.6f)
+                !enabled -> MinimalSecondaryInk.copy(alpha = 0.8f)
                 active -> MinimalAccent
                 else -> MinimalSecondaryInk
             },
-            fontSize = 11.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.bodySmall,
+            textAlign = TextAlign.Center,
         )
     }
 }
@@ -579,7 +599,10 @@ private fun DeviceConnectDialog(
         onDismissRequest = onDismiss,
         title = { Text(tr("OpenPilot 连接与端口", "OpenPilot Link & Ports")) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(ItemGap),
+            ) {
                 Text(
                     text = tr(
                         "当前连接：${currentIp ?: "未发现"}\n7000 遥测：${if (ws7000) "已连" else "未连"} | 7714 导航：${if (ws7714) "已连" else "未连"} | 7706 控车：${if (udp7706) "就绪" else "待机"}",
@@ -603,7 +626,7 @@ private fun DeviceConnectDialog(
             }
         },
         confirmButton = {
-            Button(onClick = { onSaveManualIp(ipInput) }) {
+            Button(onClick = { onSaveManualIp(ipInput) }, shape = AppShapes.Sm) {
                 Text(tr("保存", "Save"))
             }
         },
@@ -631,13 +654,16 @@ private fun SmartSpeedDialog(
         onDismissRequest = onDismiss,
         title = { Text(tr("智能调速设置", "Smart Speed Limiter")) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(ItemGap),
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Text(tr("启用智能调速", "Enable Smart Speed"))
+                    Text(tr("启用智能调速", "Enable Smart Speed"), modifier = Modifier.weight(1f))
                     Switch(checked = enabled, onCheckedChange = onEnabledChange)
                 }
                 Row(
@@ -645,7 +671,7 @@ private fun SmartSpeedDialog(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Text(tr("高速匝道提前减速", "Highway Ramp Pre-Decel"))
+                    Text(tr("高速匝道提前减速", "Highway Ramp Pre-Decel"), modifier = Modifier.weight(1f))
                     Switch(checked = rampEnabled, onCheckedChange = onRampChange)
                 }
                 if (targetKph != null) {
@@ -680,10 +706,14 @@ private fun AtcModeDialog(
         onDismissRequest = onDismiss,
         title = { Text(tr("切换 ATC 档位 (当前: $currentMode)", "ATC Mode (Current: $currentMode)")) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(ItemGap),
+            ) {
                 options.forEach { (value, label) ->
                     Button(
                         onClick = { onSelect(value) },
+                        shape = AppShapes.Sm,
                         modifier = Modifier.fillMaxWidth(),
                         colors = ButtonDefaults.buttonColors(containerColor = MinimalAccent),
                     ) {
@@ -726,7 +756,10 @@ private fun SavedPlacesDialog(
             )
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(ItemGap),
+            ) {
                 places.forEach { place ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -739,7 +772,9 @@ private fun SavedPlacesDialog(
                             modifier = Modifier.weight(1f),
                         )
                         TextButton(onClick = { onSend(place) }) { Text(tr("导航", "Go")) }
-                        TextButton(onClick = { onDelete(place.key) }) { Text(tr("删", "Del")) }
+                        TextButton(onClick = { onDelete(place.key) }) {
+                            Text(tr("删", "Del"), color = MaterialTheme.colorScheme.error)
+                        }
                     }
                 }
                 OutlinedTextField(
@@ -796,6 +831,7 @@ private fun SavedPlacesDialog(
         },
         confirmButton = {
             Button(
+                shape = AppShapes.Sm,
                 onClick = {
                     val lat = latText.trim().toDoubleOrNull()
                     val lon = lonText.trim().toDoubleOrNull()

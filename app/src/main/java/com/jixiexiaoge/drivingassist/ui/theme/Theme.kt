@@ -1,6 +1,7 @@
 package com.jixiexiaoge.drivingassist.ui.theme
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -8,42 +9,53 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-// Minimalist light palette inspired by DD-Remote
-val MinimalCanvas = Color(0xFFF5F6F8)
+val MinimalCanvas = Color(0xFFF2F2F7)
 val MinimalCard = Color(0xFFFFFFFF)
-val MinimalCardBorder = Color(0x14101828)
-val MinimalContainer = Color(0xFFF0F2F5)
-val MinimalInk = Color(0xFF16181D)
-val MinimalSecondaryInk = Color(0xFF68707E)
-val MinimalAccent = Color(0xFF2563EB)
-val MinimalSuccess = Color(0xFF22A06B)
-val MinimalWarning = Color(0xFFD98218)
-val MinimalError = Color(0xFFE0484D)
+val MinimalCardBorder = Color(0x263C3C43)
+val MinimalContainer = Color(0xFFEFEFF4)
+val MinimalInk = Color(0xFF1C1C1E)
+val MinimalSecondaryInk = Color(0xFF606066)
+val SystemBlue = Color(0xFF007AFF)
+val MinimalAccent = Color(0xFF005EC7)
+val MinimalSuccess = Color(0xFF157447)
+val MinimalWarning = Color(0xFF955000)
+val MinimalError = Color(0xFFBD2520)
+
+internal val PageInset = 16.dp
+internal val SectionGap = 16.dp
+internal val ItemGap = 8.dp
+internal val CardElevation = 1.dp
+internal val Hairline = 0.5.dp
+internal val TouchTarget = 44.dp
 
 private val AppColorScheme = lightColorScheme(
     primary                = MinimalAccent,
     onPrimary              = Color.White,
-    primaryContainer       = Color(0xFFDBEAFE),
-    onPrimaryContainer     = Color(0xFF1E3A8A),
+    primaryContainer       = Color(0xFFE5F1FF),
+    onPrimaryContainer     = MinimalAccent,
 
-    secondary              = MinimalSuccess,
+    secondary              = MinimalAccent,
     onSecondary            = Color.White,
-    secondaryContainer     = Color(0xFFD1FAE5),
-    onSecondaryContainer   = Color(0xFF065F46),
+    secondaryContainer     = MinimalContainer,
+    onSecondaryContainer   = MinimalInk,
 
-    tertiary               = Color(0xFF0EA5E9),
+    tertiary               = SystemBlue,
     onTertiary             = Color.White,
 
     background             = MinimalCanvas,
     onBackground           = MinimalInk,
 
     surface                = MinimalCard,
+    surfaceTint            = Color.Transparent,
+    surfaceContainer       = MinimalCard,
+    surfaceContainerHigh   = MinimalCard,
+    surfaceContainerHighest = MinimalContainer,
     onSurface              = MinimalInk,
     surfaceVariant         = MinimalContainer,
     onSurfaceVariant       = MinimalSecondaryInk,
 
-    outline                = MinimalCardBorder,
-    outlineVariant         = Color(0x1F101828),
+    outline                = Color(0xFF98989D),
+    outlineVariant         = MinimalCardBorder,
 
     error                  = MinimalError,
     onError                = Color.White,
@@ -64,13 +76,20 @@ data class AppSpacing(
 )
 
 data class AppRadius(
-    val sm: Dp = 10.dp,
-    val md: Dp = 14.dp,
-    val lg: Dp = 18.dp,
+    val sm: Dp = 12.dp,
+    val md: Dp = 16.dp,
+    val lg: Dp = 20.dp,
 )
 
 val LocalAppSpacing = staticCompositionLocalOf { AppSpacing() }
 val LocalAppRadius = staticCompositionLocalOf { AppRadius() }
+
+private val ControlShapes = Shapes(
+    small = AppShapes.Sm,
+    medium = AppShapes.Md,
+    large = AppShapes.Lg,
+    extraLarge = AppShapes.Lg,
+)
 
 @Composable
 fun NavipilotTheme(
@@ -78,6 +97,7 @@ fun NavipilotTheme(
 ) {
     MaterialTheme(
         colorScheme = AppColorScheme,
+        shapes = ControlShapes,
         typography  = Typography,
         content     = content
     )
