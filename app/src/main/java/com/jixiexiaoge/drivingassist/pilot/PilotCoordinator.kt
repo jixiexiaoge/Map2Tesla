@@ -19,14 +19,13 @@ import com.jixiexiaoge.drivingassist.data.CarrotWsClient
 import com.jixiexiaoge.drivingassist.data.CommaConnectionDisplay
 import com.jixiexiaoge.drivingassist.data.CompactTelemetry
 import com.jixiexiaoge.drivingassist.data.ConnectionState
-import com.jixiexiaoge.drivingassist.data.DashboardSnapshot
+import com.jixiexiaoge.drivingassist.data.CarrotDisplaySnapshot
 import com.jixiexiaoge.drivingassist.data.DashboardStore
 import com.jixiexiaoge.drivingassist.data.parseAtcMode
 import com.jixiexiaoge.drivingassist.data.resolveCommaConnectionDisplay
 import com.jixiexiaoge.drivingassist.data.roadLimitKph
 import com.jixiexiaoge.drivingassist.data.toOvertakeInput
 import com.jixiexiaoge.drivingassist.navigation.CoordinateConverter
-import com.jixiexiaoge.drivingassist.navigation.DrivingMode
 import com.jixiexiaoge.drivingassist.navigation.NaviSourceTracker
 import com.jixiexiaoge.drivingassist.navigation.NaviStreamManager
 import com.jixiexiaoge.drivingassist.navigation.NaviWebSocketV2Client
@@ -70,9 +69,8 @@ internal data class PilotUiState(
     val ws7714Connected: Boolean = false,
     val udp7706Active: Boolean = false,
     val connectionDisplay: CommaConnectionDisplay = CommaConnectionDisplay.Disconnected,
-    val drivingMode: DrivingMode = DrivingMode.REGULAR_NOO,
     val atcMode: Int? = null,
-    val dashboard: DashboardSnapshot? = null,
+    val vehicle: CarrotDisplaySnapshot? = null,
     val autoOvertakeEnabled: Boolean = false,
     val autoOvertakeStatus: String = "",
     val smartSpeedEnabled: Boolean = false,
@@ -290,12 +288,11 @@ object PilotCoordinator {
         val discoveredIp = net.getCurrentDeviceIP()
         bindDevice(discoveredIp, ws7000, ws7714)
         val monoMs = System.nanoTime() / 1_000_000L
-        val dash = DashboardStore.snapshot(monoMs)
         val telemetry = DashboardStore.telemetry?.copy(observedAtMs = monoMs)
         val (nav, fields) = publishNavigation(streamMgr)
         updateOvertake(telemetry, nav, fields)
         warnBlindspots(telemetry)
-        _uiState.value = buildUiState(ctx, discoveredIp, ws7000, ws7714, telemetry, dash, nav, fields)
+        _uiState.value = buildUiState(ctx, discoveredIp, ws7000, ws7714, telemetry, nav, fields)
     }
 
     private fun bindDevice(discoveredIp: String?, ws7000: CarrotWsClient, ws7714: NaviWebSocketV2Client) {
@@ -404,7 +401,6 @@ object PilotCoordinator {
         ws7000: CarrotWsClient,
         ws7714: NaviWebSocketV2Client,
         telemetry: CompactTelemetry?,
-        dash: DashboardSnapshot,
         nav: PilotNavigation,
         fields: CarrotManFields,
     ): PilotUiState {
@@ -435,9 +431,8 @@ object PilotCoordinator {
             ws7714Connected = ws7714.isReady(),
             udp7706Active = !discoveredIp.isNullOrBlank(),
             connectionDisplay = connDisplay,
-            drivingMode = DrivingMode.REGULAR_NOO,
             atcMode = currentAtcMode,
-            dashboard = dash,
+            vehicle = telemetry.pilotFeedback(connDisplay),
             autoOvertakeEnabled = autoOvertakeEnabled,
             autoOvertakeStatus = lastOvertakeMessage,
             smartSpeedEnabled = smartSpeedEnabled,

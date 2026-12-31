@@ -57,18 +57,15 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jixiexiaoge.drivingassist.AppLocale
-import com.jixiexiaoge.drivingassist.data.DashboardSnapshot
-import com.jixiexiaoge.drivingassist.data.DashboardStore
+import com.jixiexiaoge.drivingassist.data.CarrotDisplaySnapshot
+import com.jixiexiaoge.drivingassist.data.CommaConnectionDisplay
+import com.jixiexiaoge.drivingassist.data.NavigationReception
 import com.jixiexiaoge.drivingassist.data.atcModeLabel
-import com.jixiexiaoge.drivingassist.data.measureLaneGeometry
 import com.jixiexiaoge.drivingassist.navigation.SavedDestinations
 import com.jixiexiaoge.drivingassist.navigation.SavedPlace
 import com.jixiexiaoge.drivingassist.tripcenter.TripArchiveStore
 import com.jixiexiaoge.drivingassist.tripcenter.TripCenterPage
-import com.jixiexiaoge.drivingassist.ui.components.DeviceBadgeInfo
-import com.jixiexiaoge.drivingassist.ui.components.DriveViewCard
 import com.jixiexiaoge.drivingassist.ui.theme.MinimalAccent
-import com.jixiexiaoge.drivingassist.ui.theme.AppColors
 import com.jixiexiaoge.drivingassist.ui.theme.AppShapes
 import com.jixiexiaoge.drivingassist.ui.theme.CardElevation
 import com.jixiexiaoge.drivingassist.ui.theme.Hairline
@@ -96,7 +93,6 @@ internal fun PilotPage(
     fun tr(zh: String, en: String) = if (isEn) en else zh
 
     val state by PilotCoordinator.uiState.collectAsState()
-    val laneGeometry = remember(state.dashboard) { measureLaneGeometry(DashboardStore.telemetry) }
 
     var showDeviceDialog by remember { mutableStateOf(false) }
     var showSmartSpeedDialog by remember { mutableStateOf(false) }
@@ -165,33 +161,10 @@ internal fun PilotPage(
         modifier = Modifier
             .fillMaxSize()
             .background(MinimalCanvas)
+            .statusBarsPadding()
             .verticalScroll(rememberScrollState()),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // 1. 最顶部：深色状态栏无缝衔接全宽驾驶仪表卡（与屏幕宽度对齐，无外层方框）
-        val dashSnapshot = state.dashboard ?: DashboardSnapshot(panels = emptyList())
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(AppColors.Bg)
-                .statusBarsPadding(),
-        ) {
-            DriveViewCard(
-                snapshot = dashSnapshot,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(215.dp),
-                drivingMode = state.drivingMode,
-                laneGeometry = laneGeometry,
-                deviceBadge = DeviceBadgeInfo(
-                    deviceIp = state.deviceIp,
-                    connection = state.connectionDisplay,
-                ),
-                onConnectionClick = { showDeviceDialog = true },
-            )
-        }
-
-        // 2. 下方内容区：地图模式标题 + 数据状态标识 + 九宫格
         Column(
             modifier = Modifier
                 .widthIn(max = 760.dp)
@@ -199,6 +172,12 @@ internal fun PilotPage(
                 .padding(PageInset),
             verticalArrangement = Arrangement.spacedBy(ItemGap),
         ) {
+            PilotStatus(
+                state = state,
+                isEn = isEn,
+                onConnectionClick = { showDeviceDialog = true },
+            )
+
             // 地图模式标题与数据获取状态标识
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -258,13 +237,6 @@ internal fun PilotPage(
                 }
             }
 
-            Text(
-                text = if (state.ws7000Connected) tr("OpenPilot · 遥测在线", "OpenPilot · Telemetry online")
-                    else tr("OpenPilot · 遥测离线", "OpenPilot · Telemetry offline"),
-                color = if (state.ws7000Connected) MinimalSuccess else MinimalSecondaryInk,
-                fontSize = 12.sp,
-            )
-
             // 定位权限温和提示（无权限时仅影响 GPS 兜底）
             if (!state.locationPermissionGranted) {
                 Row(
@@ -301,7 +273,6 @@ internal fun PilotPage(
                 }
             }
 
-            // 3. 全功能 3×3 九宫格控制区（9 格全满：自动超车/智能调速/ATC/左变道/右变道/语音播报/一键回家/一键去公司/行车记录）
             PilotControlGrid(
                 state = state,
                 isEn = isEn,
@@ -396,6 +367,113 @@ internal fun PilotPage(
     }
 }
 
+@Composable
+private fun PilotStatus(state: PilotUiState, isEn: Boolean, onConnectionClick: () -> Unit) {
+    fun tr(zh: String, en: String) = if (isEn) en else zh
+
+    val (connection, tint) = when (state.connectionDisplay) {
+        CommaConnectionDisplay.Compact -> tr("遥测在线", "Telemetry online") to MinimalSuccess
+        CommaConnectionDisplay.Searching -> tr("搜索设备中", "Searching") to MinimalAccent
+        CommaConnectionDisplay.Connecting -> tr("连接中", "Connecting") to MinimalAccent
+        CommaConnectionDisplay.Waiting -> tr("等待车辆数据", "Waiting for data") to MinimalSecondaryInk
+        CommaConnectionDisplay.Timeout -> tr("遥测超时", "Telemetry timeout") to MinimalWarning
+        CommaConnectionDisplay.Disconnected -> tr("未连接", "Disconnected") to MinimalSecondaryInk
+    }
+    val vehicle = state.vehicle
+    val target = state.smartSpeedTargetKph?.takeIf { state.smartSpeedEnabled }
+    Column(
+        Modifier.fillMaxWidth().clip(AppShapes.Md)
+            .background(MinimalCard).border(Hairline, MinimalCardBorder, AppShapes.Md),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().clickable(onClick = onConnectionClick)
+                .heightIn(min = TouchTarget).padding(horizontal = PageInset),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text("OpenPilot", color = MinimalInk, fontWeight = FontWeight.Bold)
+            Box(Modifier.size(8.dp).background(tint, CircleShape))
+            Text(connection, Modifier.weight(1f), color = tint, fontSize = 14.sp)
+            Text(tr("设备 ›", "Device ›"), color = MinimalAccent, fontSize = 14.sp)
+        }
+        VehicleStatusRow(vehicle, isEn)
+        Row(
+            Modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(vertical = ItemGap),
+        ) {
+            SpeedReading(
+                tr("手机调速目标", "Phone target"), target,
+                when {
+                    !state.smartSpeedEnabled -> tr("智能调速已关闭", "Smart speed off")
+                    target == null -> tr("等待高德限速", "Waiting for Amap limit")
+                    else -> state.smartSpeedReason
+                },
+                Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(Hairline).fillMaxHeight().background(MinimalCardBorder))
+            SpeedReading(
+                tr("车端建议", "Vehicle suggestion"), vehicle?.desiredSpeedKph,
+                vehicle.speedSourceLabel(isEn), Modifier.weight(1f),
+            )
+        }
+        vehicle?.pilotNotice(isEn)?.let { notice ->
+            Text(
+                notice,
+                modifier = Modifier.fillMaxWidth().background(MinimalWarning.copy(alpha = 0.08f))
+                    .padding(horizontal = PageInset, vertical = 8.dp),
+                color = MinimalWarning,
+                fontSize = 14.sp,
+            )
+        }
+    }
+}
+
+@Composable
+private fun VehicleStatusRow(vehicle: CarrotDisplaySnapshot?, isEn: Boolean) {
+    fun tr(zh: String, en: String) = if (isEn) en else zh
+    val navigation = when (vehicle?.navigation) {
+        NavigationReception.Guiding -> tr("引导中", "Guiding")
+        NavigationReception.Idle -> tr("待机", "Idle")
+        NavigationReception.OffRoute -> tr("偏航", "Off route")
+        NavigationReception.Disconnected -> tr("未连接", "Offline")
+        NavigationReception.Unsupported -> tr("不支持", "Unsupported")
+        NavigationReception.Unknown, null -> "—"
+    }
+    fun assist(active: Boolean?) = when (active) {
+        true -> tr("已激活", "Active")
+        false -> tr("未激活", "Inactive")
+        null -> "—"
+    }
+    Row(Modifier.fillMaxWidth().background(MinimalContainer).padding(vertical = ItemGap)) {
+        listOf(
+            tr("转向辅助", "Steering") to assist(vehicle?.latActive),
+            tr("纵向辅助", "Longitudinal") to assist(vehicle?.longActive),
+            tr("车端导航", "Navigation") to navigation,
+        ).forEach { (label, value) ->
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(label, color = MinimalSecondaryInk, fontSize = 12.sp, textAlign = TextAlign.Center)
+                Text(value, color = MinimalInk, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SpeedReading(title: String, speed: Int?, reason: String, modifier: Modifier) {
+    Column(modifier.padding(horizontal = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(title, color = MinimalInk, fontSize = 14.sp, textAlign = TextAlign.Center)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                speed?.toString() ?: "—",
+                color = if (speed == null) MinimalSecondaryInk else MinimalAccent,
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold,
+            )
+            if (speed != null) Text(" km/h", color = MinimalSecondaryInk, fontSize = 12.sp)
+        }
+        Text(reason, color = MinimalSecondaryInk, fontSize = 12.sp, textAlign = TextAlign.Center)
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun PilotControlGrid(
@@ -431,11 +509,7 @@ private fun PilotControlGrid(
             )
             GridCell(
                 title = tr("智能调速", "Smart Speed"),
-                subtitle = if (state.smartSpeedEnabled) {
-                    state.smartSpeedTargetKph?.let { "${it} km/h" } ?: tr("已开启", "ON")
-                } else {
-                    tr("已关闭", "OFF")
-                },
+                subtitle = if (state.smartSpeedEnabled) tr("已开启", "ON") else tr("已关闭", "OFF"),
                 active = state.smartSpeedEnabled,
                 enabled = true,
                 modifier = Modifier.weight(1f),

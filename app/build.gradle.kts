@@ -58,8 +58,8 @@ android {
         applicationId = "com.jixiexiaoge.map2tesla"
         minSdk = 29
         targetSdk = 35
-        versionCode = 26123003
-        versionName = "9.0"
+        versionCode = 26123101
+        versionName = "9.1"
         resourceConfigurations += listOf("zh", "en")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

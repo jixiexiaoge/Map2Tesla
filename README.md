@@ -8,7 +8,7 @@ Use Android apps in your Tesla browser. No car-side install, no hardware changes
 
 [![Map2Tesla 实车投屏：左侧保留特斯拉车辆信息，右侧浏览器显示 Android 地图](images/map2tesla-cover.jpg)](images/map2tesla-cover.jpg)
 
-[![Download APK v9.0 arm64](https://img.shields.io/badge/Download_APK-v9.0_arm64-087F70?style=for-the-badge&logo=android&logoColor=white)](https://github.com/jixiexiaoge/Map2Tesla/releases/download/v9.0/Map2Tesla-v9.0-arm64.apk)
+[![Download APK v9.1 arm64](https://img.shields.io/badge/Download_APK-v9.1_arm64-087F70?style=for-the-badge&logo=android&logoColor=white)](https://github.com/jixiexiaoge/Map2Tesla/releases/download/v9.1/Map2Tesla-v9.1-arm64.apk)
 [![GitHub Stars](https://img.shields.io/github/stars/jixiexiaoge/Map2Tesla?style=for-the-badge&color=F3B547)](https://github.com/jixiexiaoge/Map2Tesla/stargazers)
 [![Fork on GitHub](https://img.shields.io/badge/Fork_on-GitHub-263445?style=for-the-badge&logo=github)](https://github.com/jixiexiaoge/Map2Tesla/fork)
 
@@ -32,20 +32,25 @@ Use Android apps in your Tesla browser. No car-side install, no hardware changes
 - **车机桌面**：手机「投屏」页点＋添加应用，填满后自动增加一行。左下角悬浮条依次为帧率、悬浮、后台、主屏。点帧率可进入全屏，返回桌面不会关闭导航。
 - **地图不让位**：把第二个应用放进可拖动的画中画，主副屏可以交换。每个应用都可以单独调字号。
 - **上车少点几次**：绑定车载蓝牙后可自动启动投屏，断开后延时停止。Intel 车机沿用 MJPEG，浏览器断流后可重连。
-- **有 OpenPilot 才需要打开「领航」**：连接兼容设备后，可接收高德或腾讯车机版导航数据、查看仪表和回放行程。普通投屏不需要 OpenPilot。
+- **有 OpenPilot 才需要打开「领航」**：连接兼容设备后，可接收高德或腾讯车机版导航数据、查看车端反馈和回放行程。普通投屏不需要 OpenPilot。
 
 <a id="start"></a>
 
 ### 三步上手
 
-1. **手机安装**：[下载 v9.0 APK（arm64，约 4.7 MiB）](https://github.com/jixiexiaoge/Map2Tesla/releases/download/v9.0/Map2Tesla-v9.0-arm64.apk)。推荐 Android 12+，在「准备」页按提示开启无线调试并配对，无需 Root 或 Shizuku。Android 10/11 投屏需要已运行的特权服务或已授权的 Root 环境。
+1. **手机安装**：[下载 v9.1 APK（arm64，约 4.7 MiB）](https://github.com/jixiexiaoge/Map2Tesla/releases/download/v9.1/Map2Tesla-v9.1-arm64.apk)。推荐 Android 12+，在「准备」页按提示开启无线调试并配对，无需 Root 或 Shizuku。Android 10/11 投屏需要已运行的特权服务或已授权的 Root 环境。
 2. **选一个应用**：在「投屏」页添加地图，选择 Tesla 模式，首次按提示授权并启动投屏。
 3. **车机打开网页**：连接手机热点，在车机浏览器输入 `http://6.6.6.6:8080` 并收藏。也可以选局域网模式，使用手机上显示的实际地址。
 
 > 请停车后操作，仅在可信网络中使用。通知横幅默认关闭，开启后同一网络中能访问投屏页面的设备也可能看到通知。领航功能不能替代驾驶员判断。
 
 <details>
-<summary>版本记录 · v9.0 与历史功能变更</summary>
+<summary>版本记录 · v9.1 与历史功能变更</summary>
+
+### v9.1 更新亮点
+
+- 领航页用紧凑状态区代替大仪表，展示连接、转向辅助、纵向辅助和车端导航状态。点击 OpenPilot 行管理设备。
+- 并排对比手机调速目标与车端建议，按需展示车端告警、区间测速和变道阶段。建议速度不代表车辆实际执行速度；缺失或过期的车端数据以「—」表示。
 
 ### v9.0 更新亮点
 
@@ -122,7 +127,7 @@ Map2Tesla runs selected apps on a separate Android display instead of mirroring 
 
 ### Quick start
 
-1. Park first. [Install the arm64 APK](https://github.com/jixiexiaoge/Map2Tesla/releases/download/v9.0/Map2Tesla-v9.0-arm64.apk). On Android 12+, open **Setup** and pair via **Wireless debugging** without root. Android 10/11 require an existing privileged daemon or authorized root access.
+1. Park first. [Install the arm64 APK](https://github.com/jixiexiaoge/Map2Tesla/releases/download/v9.1/Map2Tesla-v9.1-arm64.apk). On Android 12+, open **Setup** and pair via **Wireless debugging** without root. Android 10/11 require an existing privileged daemon or authorized root access.
 2. Under **Cast**, pick an app, select **Tesla** mode, grant the requested permission and start casting.
 3. Connect the car to your phone hotspot and bookmark `http://6.6.6.6:8080`. On a trusted LAN, use the address shown in the app instead.
 
@@ -130,6 +135,10 @@ Bluetooth auto-start and the OpenPilot companion are optional. Notification bann
 
 <details>
 <summary>Release notes and feature details</summary>
+
+### What's New in v9.1
+
+Pilot now shows assistance and navigation status, phone targets alongside vehicle suggestions, and contextual alerts. Suggestions do not confirm actuation. Missing or stale readings show a dash.
 
 ### What's New in v9.0
 
@@ -204,7 +213,7 @@ Bluetooth auto-start and the OpenPilot companion are optional. Notification bann
 
 ```text
 ┌──────────────────────────────────────────────────────────────────────┐
-│                  Android Phone · 特投屏 9.0 / Map2Tesla               │
+│                  Android Phone · 特投屏 9.1 / Map2Tesla               │
 │                                                                      │
 │  [ProjectionHome (Minimal Compose UI · Touchpad · BT Auto · Locale)] │
 │        │                                                             │
